@@ -74,6 +74,8 @@ def snapshot_current() -> Slot:
     try:
         creds = _read_json(credentials_path())
         oauth = creds["claudeAiOauth"]
+        if not isinstance(oauth, dict):
+            raise NotLoggedInError("claudeAiOauth missing or malformed")
         cj = _read_json(claude_json_path())
         acct = cj["oauthAccount"]
         uuid = acct["accountUuid"]
@@ -123,3 +125,67 @@ def active_account_uuid() -> str | None:
 
 def is_active(slot: Slot) -> bool:
     return slot.account_uuid == active_account_uuid()
+
+
+class SwitchVerificationError(RuntimeError):
+    """Post-switch verification failed; changes were rolled back."""
+
+
+class SlotExpiredError(RuntimeError):
+    """Target slot's refresh token has expired; it needs a fresh login."""
+
+
+def _refresh_token_expired(slot: Slot) -> bool:
+    exp = slot.credentials.get("refreshTokenExpiresAt")
+    if not exp:
+        return False  # unknown -> let Claude Code try to refresh
+    now_ms = datetime.now(timezone.utc).timestamp() * 1000
+    return float(exp) < now_ms
+
+
+def switch_to(slot_id: str) -> Slot:
+    """Atomically make `slot_id` the active account. Refuses while Claude
+    Code is running; re-snapshots the outgoing account; backs up, writes,
+    verifies, and rolls back on any failure."""
+    guard.ensure_claude_not_running()
+    target = get_slot(slot_id)  # raises SlotNotFoundError
+    if _refresh_token_expired(target):
+        raise SlotExpiredError(target.label)
+
+    # 1. Re-snapshot the currently-active account so a token Claude Code
+    #    refreshed since last snapshot is not lost.
+    try:
+        save_slot(snapshot_current())
+    except NotLoggedInError:
+        pass
+
+    # 2. Encrypted backup as a rollback point.
+    backup = guard.create_backup(
+        [credentials_path(), claude_json_path()], backups_dir())
+
+    try:
+        # 3a. Replace credentials wholesale.
+        guard.atomic_write_bytes(
+            credentials_path(),
+            json.dumps({"claudeAiOauth": target.credentials},
+                       ensure_ascii=False).encode("utf-8"))
+
+        # 3b. Surgically replace ONLY oauthAccount + userID in .claude.json.
+        cj = _read_json(claude_json_path())
+        cj["oauthAccount"] = target.identity["oauthAccount"]
+        cj["userID"] = target.identity["userID"]
+        guard.atomic_write_bytes(
+            claude_json_path(),
+            json.dumps(cj, ensure_ascii=False).encode("utf-8"))
+
+        # 4. Verify.
+        if active_account_uuid() != target.account_uuid:
+            raise SwitchVerificationError(
+                "active account did not become the target after write")
+        _read_json(credentials_path())  # must parse
+    except Exception:
+        backup.restore()
+        raise
+
+    guard.prune_backups(backups_dir())
+    return target

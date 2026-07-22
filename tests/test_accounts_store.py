@@ -84,3 +84,15 @@ def test_snapshot_and_active_uuid_degrade_when_claude_json_is_list(tmp_path, mon
     with pytest.raises(accounts.NotLoggedInError):
         accounts.snapshot_current()
     assert accounts.active_account_uuid() is None
+
+def test_snapshot_rejects_nondict_credentials(tmp_path, monkeypatch):
+    cfg = tmp_path / ".claude"; cfg.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("CLAUDE_SWITCHER_DATA_DIR", str(tmp_path / "data"))
+    (cfg / ".credentials.json").write_text(json.dumps({"claudeAiOauth": None}))
+    (tmp_path / ".claude.json").write_text(json.dumps({
+        "userID": "user-A",
+        "oauthAccount": {"accountUuid": "uuid-A", "emailAddress": "a@x.com",
+                         "displayName": "Alice"}}))
+    with pytest.raises(accounts.NotLoggedInError):
+        accounts.snapshot_current()
