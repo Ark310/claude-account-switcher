@@ -159,6 +159,32 @@ This flow needs two real Claude accounts and a live GUI, so it isn't covered by 
 - [ ] Confirm the tray/popup usage gauge now reflects account 1.
 - [ ] With Claude Code open, attempt a switch - confirm it is refused with the "Claude Code is running. Close it first." notification.
 
+### Windows Server
+
+The popup renders via Microsoft's WebView2 runtime, which typically isn't installed on Windows Server. The exe still copy-and-runs there: tray icon, usage tooltip, and account switching all work immediately - they're pure win32/pystray and need no web engine. Only the popup window is affected, and it degrades gracefully:
+
+- Left-click / double-click / the "Show popup" menu item show a "Popup unavailable" notification instead of failing silently or crashing the app.
+- Right-click the tray icon for every function (switch accounts, save a slot, restart, quit) - none of it needs the popup.
+- The menu gains an **"Install WebView2 Runtime..."** item (only shown while the popup is unavailable) that opens the official download page.
+- `--verbose` prints a `WebView2` row under **Runtimes** for diagnosis either way.
+
+**One-time enable** (needs an internet connection or an admin doing the install once):
+
+```
+winget install Microsoft.EdgeWebView2Runtime
+```
+
+or grab the Evergreen Bootstrapper from the [official WebView2 page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The popup activates automatically the next time the app starts - no reinstall or reconfiguration needed.
+
+**Fully-offline alternative** (no installs allowed on the server): download Microsoft's **fixed-version** WebView2 runtime from the same page, copy that folder onto the server, and point the app at it with the `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` environment variable (either set as a system environment variable, or via a small wrapper `.cmd` that sets it and then launches the exe):
+
+```bat
+set WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=C:\WebView2Runtime\138.0.3351.65
+UsageMonitorForClaude.exe
+```
+
+The app treats WebView2 as available whenever that folder exists, regardless of what's in the registry, and the popup uses the runtime from that folder. The fixed-version folder is version-pinned and roughly 250 MB, so it needs to be refreshed manually when you want a newer WebView2 build.
+
 ---
 
 ## Building from Source

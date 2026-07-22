@@ -50,6 +50,7 @@ if _verbose:
 
 import webview  # type: ignore[import-untyped]  # no type stubs available
 
+from usage_monitor_for_claude import webview_support
 from usage_monitor_for_claude.app import UsageMonitorForClaude, crash_log
 from usage_monitor_for_claude.notification_identity import register_notification_identity
 from usage_monitor_for_claude.single_instance import ensure_single_instance, release_instance_lock
@@ -109,16 +110,29 @@ try:
     _verbose_step('register_notification_identity...')
     register_notification_identity()
 
-    # pywebview requires the main thread for its GUI event loop.
-    # A persistent hidden window keeps the loop alive while the
-    # tray app and popup windows are managed in background threads.
-    _verbose_step('webview.create_window...')
-    webview.create_window('', html='', hidden=True)
-    _verbose_step('webview.create_window... OK')
+    # pywebview requires WebView2 (typically absent on Windows Server) to
+    # create its window at all. When it's available, pywebview drives the
+    # main thread's GUI event loop via a persistent hidden window, while the
+    # tray app and popup windows are managed in background threads. When
+    # it's not, the popup is disabled (webview_support.popup_supported) and
+    # _run_app() - pure pystray/win32, no web engine needed - runs directly
+    # on the main thread instead, so the tray, usage monitoring, and account
+    # switching still come up.
+    _verbose_step('webview2 check...')
+    if webview_support.webview2_available():
+        _verbose_step('webview2 check... OK')
 
-    _verbose_step('webview.start...')
-    webview.start(func=_run_app)
-    _verbose_step('webview.start returned')
+        _verbose_step('webview.create_window...')
+        webview.create_window('', html='', hidden=True)
+        _verbose_step('webview.create_window... OK')
+
+        _verbose_step('webview.start...')
+        webview.start(func=_run_app)
+        _verbose_step('webview.start returned')
+    else:
+        _verbose_step('webview2 check... NOT FOUND - running headless-popup mode')
+        webview_support.set_popup_supported(False)
+        _run_app()
 
     app = _result.get('app')
     if app and app.restart_requested:

@@ -18,15 +18,9 @@ import sys
 import winreg
 from pathlib import Path
 
-__all__ = ['setup_console', 'print_startup_diagnostics', 'print_runtime_diagnostics']
+from .webview_support import webview2_version as _webview2_version_probe
 
-# WebView2 registry GUIDs (runtime, beta, dev, canary)
-_WEBVIEW2_GUIDS = [
-    ('{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'Runtime'),
-    ('{2CD8A007-E189-409D-A2C8-9AF4EF3C72AA}', 'Beta'),
-    ('{0D50BFEC-CD6A-4F9A-964C-C7416E3ACB10}', 'Developer'),
-    ('{65C35B14-6C1D-4122-AC46-7148CC9D6497}', 'Canary'),
-]
+__all__ = ['setup_console', 'print_startup_diagnostics', 'print_runtime_diagnostics']
 
 
 def setup_console() -> None:
@@ -62,23 +56,13 @@ def _package_version(name: str) -> str:
 
 
 def _webview2_version() -> str:
-    """Read WebView2 runtime version from the registry."""
-    for guid, channel in _WEBVIEW2_GUIDS:
-        for root_key in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-            for sub_path in (
-                rf'SOFTWARE\Microsoft\EdgeUpdate\Clients\{guid}',
-                rf'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{guid}',
-            ):
-                try:
-                    with winreg.OpenKey(root_key, sub_path) as key:
-                        build, _ = winreg.QueryValueEx(key, 'pv')
-                        if build and build != '0.0.0.0':
-                            suffix = f' ({channel})' if channel != 'Runtime' else ''
-                            return f'{build}{suffix}'
-                except OSError:
-                    pass
+    """Read WebView2 runtime version from the registry.
 
-    return 'not found'
+    Thin wrapper around the shared probe in ``webview_support`` that keeps
+    this module's long-standing output format (``'not found'`` instead of
+    ``None``) for the verbose diagnostics dump.
+    """
+    return _webview2_version_probe() or 'not found'
 
 
 def _dotnet_version() -> str:

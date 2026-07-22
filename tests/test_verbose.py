@@ -25,6 +25,10 @@ from usage_monitor_for_claude.verbose import (
     setup_console,
 )
 
+# The WebView2 registry probe itself now lives in webview_support.py and is
+# tested there (tests/test_webview_support.py). _webview2_version() here is
+# just a thin 'not found' formatting wrapper around it, exercised below.
+
 
 class TestRedactHome(unittest.TestCase):
     """Tests for _redact_home() path sanitization."""
@@ -123,65 +127,19 @@ class TestPackageVersion(unittest.TestCase):
 
 
 class TestWebview2Version(unittest.TestCase):
-    """Tests for _webview2_version() registry lookup."""
+    """Tests for _webview2_version(), the verbose-output wrapper around the
+    shared webview_support.webview2_version() probe (tested for its actual
+    registry logic in tests/test_webview_support.py)."""
 
-    def _mock_open_key(self, versions):
-        """Create a mock winreg.OpenKey that returns versions for matching paths."""
-        from contextlib import contextmanager
-
-        @contextmanager
-        def open_key(root, path):
-            for guid, version in versions:
-                if guid in path:
-                    mock_key = MagicMock()
-                    mock_key.__enter__ = MagicMock(return_value=mock_key)
-                    mock_key.__exit__ = MagicMock(return_value=False)
-                    yield mock_key
-                    return
-            raise OSError('key not found')
-
-        return open_key
-
-    def test_runtime_found(self):
-        """Returns version when Runtime GUID is in registry."""
-        runtime_guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-        with patch('usage_monitor_for_claude.verbose.winreg') as mock_winreg:
-            mock_winreg.HKEY_CURRENT_USER = 0x80000001
-            mock_winreg.HKEY_LOCAL_MACHINE = 0x80000002
-            mock_winreg.OpenKey = self._mock_open_key([(runtime_guid, '130.0.2849.56')])
-            mock_winreg.QueryValueEx = MagicMock(return_value=('130.0.2849.56', 1))
+    def test_passes_through_found_version(self):
+        """Returns the probe's version string unchanged."""
+        with patch('usage_monitor_for_claude.verbose._webview2_version_probe', return_value='130.0.2849.56 (Beta)'):
             result = _webview2_version()
-        self.assertEqual(result, '130.0.2849.56')
+        self.assertEqual(result, '130.0.2849.56 (Beta)')
 
-    def test_beta_channel_labeled(self):
-        """Non-Runtime channels include the channel name."""
-        beta_guid = '{2CD8A007-E189-409D-A2C8-9AF4EF3C72AA}'
-        with patch('usage_monitor_for_claude.verbose.winreg') as mock_winreg:
-            mock_winreg.HKEY_CURRENT_USER = 0x80000001
-            mock_winreg.HKEY_LOCAL_MACHINE = 0x80000002
-            mock_winreg.OpenKey = self._mock_open_key([(beta_guid, '131.0.0.1')])
-            mock_winreg.QueryValueEx = MagicMock(return_value=('131.0.0.1', 1))
-            result = _webview2_version()
-        self.assertIn('Beta', result)
-        self.assertIn('131.0.0.1', result)
-
-    def test_not_found(self):
-        """Returns 'not found' when no registry keys exist."""
-        with patch('usage_monitor_for_claude.verbose.winreg') as mock_winreg:
-            mock_winreg.HKEY_CURRENT_USER = 0x80000001
-            mock_winreg.HKEY_LOCAL_MACHINE = 0x80000002
-            mock_winreg.OpenKey = MagicMock(side_effect=OSError)
-            result = _webview2_version()
-        self.assertEqual(result, 'not found')
-
-    def test_zero_version_skipped(self):
-        """Version '0.0.0.0' is treated as not installed."""
-        runtime_guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-        with patch('usage_monitor_for_claude.verbose.winreg') as mock_winreg:
-            mock_winreg.HKEY_CURRENT_USER = 0x80000001
-            mock_winreg.HKEY_LOCAL_MACHINE = 0x80000002
-            mock_winreg.OpenKey = self._mock_open_key([(runtime_guid, '0.0.0.0')])
-            mock_winreg.QueryValueEx = MagicMock(return_value=('0.0.0.0', 1))
+    def test_formats_none_as_not_found(self):
+        """Maps the probe's None (nothing installed) to the 'not found' string used elsewhere in this module."""
+        with patch('usage_monitor_for_claude.verbose._webview2_version_probe', return_value=None):
             result = _webview2_version()
         self.assertEqual(result, 'not found')
 

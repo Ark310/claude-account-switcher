@@ -1482,6 +1482,30 @@ class TestMenuActions(unittest.TestCase):
             self.app.on_show_popup()
             mock_thread.assert_not_called()
 
+    def test_on_show_popup_unsupported_does_not_start_popup_and_notifies(self):
+        """When WebView2 is unavailable, on_show_popup() notifies instead of spawning the popup thread."""
+        with patch('usage_monitor_for_claude.app.webview_support.popup_supported', False), \
+             patch('usage_monitor_for_claude.app.threading.Thread') as mock_thread:
+            self.app.on_show_popup()
+            mock_thread.assert_not_called()
+        self.app.icon.notify.assert_called_once()
+        args = self.app.icon.notify.call_args[0]
+        self.assertIn('WebView2', args[0])
+
+    def test_on_show_popup_supported_unchanged(self):
+        """When WebView2 is available, on_show_popup() still spawns the popup thread as before."""
+        with patch('usage_monitor_for_claude.app.webview_support.popup_supported', True), \
+             patch('usage_monitor_for_claude.app.threading.Thread') as mock_thread:
+            self.app.on_show_popup()
+            mock_thread.assert_called_once()
+        self.app.icon.notify.assert_not_called()
+
+    def test_on_install_webview2_calls_open_download_page(self):
+        """on_install_webview2() delegates to webview_support.open_download_page()."""
+        with patch('usage_monitor_for_claude.app.webview_support.open_download_page') as mock_open:
+            self.app.on_install_webview2()
+            mock_open.assert_called_once()
+
     def test_on_quit_stops_running(self):
         """on_quit() sets running to False and stops the icon."""
         self.app.on_quit()

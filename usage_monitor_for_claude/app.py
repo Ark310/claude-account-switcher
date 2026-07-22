@@ -35,6 +35,9 @@ from .i18n import T
 from .popup import UsagePopup
 from .switch_ui import build_account_menu_items, do_save_current, do_switch, list_slots_safe
 from .tray_icon import create_icon_image, create_status_image, taskbar_uses_light_theme, watch_theme_change
+# Module import (not from-import): popup_supported is read live at call time,
+# not bound once at import time, so it reflects __main__'s startup probe.
+from . import webview_support
 
 __all__ = ['UsageMonitorForClaude', 'crash_log']
 
@@ -150,6 +153,10 @@ class UsageMonitorForClaude:
             title=self._tooltip_prefix + T['loading'],
             menu=pystray.Menu(
                 pystray.MenuItem(T['menu_show'], self.on_show_popup, default=True),
+                pystray.MenuItem(
+                    'Install WebView2 Runtime...', self.on_install_webview2,
+                    visible=not webview_support.popup_supported,
+                ),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(
                     T['autostart'], self.on_toggle_autostart,
@@ -188,6 +195,16 @@ class UsageMonitorForClaude:
     # Menu actions
 
     def on_show_popup(self, icon: Any = None, item: Any = None) -> None:
+        # Left-click, double-click's deferred single click, and the "Show
+        # popup" menu item all route through this one method, so the guard
+        # below covers every path that could open the popup.
+        if not webview_support.popup_supported:
+            self._notify_account_event(
+                'Popup unavailable',
+                "The popup needs Microsoft Edge WebView2. Right-click the tray icon for all "
+                "functions, or choose 'Install WebView2 Runtime...' to enable the popup.",
+            )
+            return
         with self._popup_lock:
             if self._popup_open:
                 return
@@ -195,6 +212,9 @@ class UsageMonitorForClaude:
                 return
             self._popup_open = True
         threading.Thread(target=self._open_popup, daemon=True).start()
+
+    def on_install_webview2(self, icon: Any = None, item: Any = None) -> None:
+        webview_support.open_download_page()
 
     def on_toggle_autostart(self, icon: Any = None, item: Any = None) -> None:
         set_autostart(not is_autostart_enabled())
