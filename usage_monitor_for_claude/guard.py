@@ -31,23 +31,36 @@ class _PROCESSENTRY32W(ctypes.Structure):
     ]
 
 
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+_kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+_kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+_kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+_kernel32.Process32FirstW.restype = wintypes.BOOL
+_kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+_kernel32.Process32NextW.restype = wintypes.BOOL
+_kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+_kernel32.CloseHandle.restype = wintypes.BOOL
+
+INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
+
+
 def _running_process_names() -> list[str]:
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    snap = k.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
-    if snap == wintypes.HANDLE(-1).value:
+    snap = _kernel32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
+    if snap == INVALID_HANDLE_VALUE:
         raise ctypes.WinError(ctypes.get_last_error())
     names: list[str] = []
     try:
         entry = _PROCESSENTRY32W()
         entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
-        if not k.Process32FirstW(snap, ctypes.byref(entry)):
+        if not _kernel32.Process32FirstW(snap, ctypes.byref(entry)):
             return names
         while True:
             names.append(entry.szExeFile)
-            if not k.Process32NextW(snap, ctypes.byref(entry)):
+            if not _kernel32.Process32NextW(snap, ctypes.byref(entry)):
                 break
     finally:
-        k.CloseHandle(snap)
+        _kernel32.CloseHandle(snap)
     return names
 
 
