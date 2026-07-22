@@ -144,6 +144,12 @@ const PRESETS = {
     },
 };
 
+// Mock saved account slots for previewing the Accounts section / Switch / Save flow.
+const ACCOUNTS = [
+    { id: 'uuid-work', label: 'Work', email: 'work@example.com', active: true },
+    { id: 'uuid-personal', label: 'Personal', email: 'personal@example.com', active: false },
+];
+
 const iframe = document.getElementById('popup');
 const langSelect = document.getElementById('langSelect');
 const win = () => iframe.contentWindow;
@@ -247,11 +253,21 @@ async function applyLanguage(code) {
         report_height(h) {
             iframe.style.height = h + 'px';
             iframe.style.visibility = 'visible';
+        },
+        switch_account(id) {
+            for (const account of ACCOUNTS) account.active = account.id === id;
+            return Promise.resolve({ ok: true, accounts: ACCOUNTS.map((a) => ({ ...a })) });
+        },
+        save_slot() {
+            return Promise.resolve({ ok: true, accounts: ACCOUNTS.map((a) => ({ ...a })) });
         } } };
     // Demo set so toggling the pin button previews compact hiding of both
     // whole sections and an individual usage bar.
     const compactHide = ['account', 'extra_usage', 'claude_code', 'status', 'seven_day_opus'];
-    win().init({ colors: COLORS, t: buildTranslations(currentLocale), app_version: '1.13.0', compact_hide: compactHide, data: resolveData(currentPreset, currentLocale) });
+    win().init({
+        colors: COLORS, t: buildTranslations(currentLocale), app_version: '1.13.0', compact_hide: compactHide,
+        data: resolveData(currentPreset, currentLocale), accounts: ACCOUNTS.map((a) => ({ ...a })),
+    });
 }
 
 function loadPreset(name) {

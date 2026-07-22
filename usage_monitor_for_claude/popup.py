@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 import webview  # type: ignore[import-untyped]  # no type stubs available
 
-from . import __version__
+from . import __version__, popup_view, switch_ui
 from .claude_cli import CHANGELOG_URL, find_installations
 from .formatting import divider_positions, elapsed_pct, expand_popup_fields, field_period, format_credits, popup_label, time_until
 from .i18n import T
@@ -163,6 +163,16 @@ def _snapshot_to_dict(
     }
 
 
+def _list_accounts() -> list[dict[str, Any]]:
+    """Return the current account slots for the popup's account section.
+
+    Reuses ``switch_ui.list_slots_safe()`` so a corrupted/undecryptable slot
+    file degrades to an empty list instead of crashing the popup.
+    """
+    slots, active_uuid = switch_ui.list_slots_safe()
+    return popup_view.slots_to_view(slots, active_uuid)
+
+
 def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None) -> dict[str, Any]:
     """Build the config object passed to JS ``init()`` after the page loads."""
     return {
@@ -182,6 +192,7 @@ def _init_config(snap: CacheSnapshot, next_poll_time: float | None = None) -> di
         'app_version': __version__,
         'compact_hide': COMPACT_HIDE,
         'data': _snapshot_to_dict(snap, next_poll_time=next_poll_time),
+        'accounts': _list_accounts(),
     }
 
 
@@ -212,6 +223,17 @@ class _PopupApi:
 
     def end_drag(self) -> None:
         self._popup._end_drag()
+
+    def list_accounts(self) -> list[dict[str, Any]]:
+        return _list_accounts()
+
+    def switch_account(self, slot_id: str) -> dict[str, Any]:
+        ok = switch_ui.do_switch(slot_id, notify=lambda _title, _msg: None)
+        return {'ok': ok, 'accounts': _list_accounts()}
+
+    def save_slot(self) -> dict[str, Any]:
+        ok = switch_ui.do_save_current(notify=lambda _title, _msg: None)
+        return {'ok': ok, 'accounts': _list_accounts()}
 
     def report_height(self, height: int) -> None:
         """Called by JS ResizeObserver when content height changes.

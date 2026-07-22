@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 from usage_monitor_for_claude.cache import CacheSnapshot
 from usage_monitor_for_claude.popup import (
-    UsagePopup, _BASELINE_DPI, _MONITORINFO, _SWP_NOACTIVATE, _SWP_NOSIZE, _SWP_NOZORDER,
+    UsagePopup, _BASELINE_DPI, _MONITORINFO, _PopupApi, _SWP_NOACTIVATE, _SWP_NOSIZE, _SWP_NOZORDER,
     _init_config, _snapshot_to_dict, _usage_entries,
 )
 
@@ -500,9 +500,9 @@ class TestInitConfig(unittest.TestCase):
     """Tests for _init_config - builds the JS init() config object."""
 
     def test_top_level_keys(self):
-        """Config has colors, t (translations), app_version, compact_hide, and data."""
+        """Config has colors, t (translations), app_version, compact_hide, data, and accounts."""
         config = _init_config(_snap())
-        self.assertEqual(set(config.keys()), {'colors', 't', 'app_version', 'compact_hide', 'data'})
+        self.assertEqual(set(config.keys()), {'colors', 't', 'app_version', 'compact_hide', 'data', 'accounts'})
 
     @patch('usage_monitor_for_claude.popup.COMPACT_HIDE', ['account', 'seven_day_opus'])
     def test_compact_hide_from_settings(self):
@@ -564,6 +564,81 @@ class TestInitConfig(unittest.TestCase):
         config = _init_config(snap)
         self.assertEqual(config['data']['profile']['email'], 'a@b.com')
         self.assertEqual(set(config['data'].keys()), {'profile', 'usage', 'extra', 'installations', 'status'})
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe')
+    def test_accounts_is_slots_to_view_output(self, mock_list_slots_safe):
+        """The accounts key contains the popup_view.slots_to_view rendering of the current slots."""
+        slot = MagicMock(account_uuid='uuid-A', label='Alice', email='alice@x')
+        mock_list_slots_safe.return_value = ([slot], 'uuid-A')
+
+        config = _init_config(_snap())
+
+        self.assertEqual(config['accounts'], [
+            {'id': 'uuid-A', 'label': 'Alice', 'email': 'alice@x', 'active': True},
+        ])
+
+
+# ---------------------------------------------------------------------------
+# _PopupApi account bridge methods (Task 7)
+# ---------------------------------------------------------------------------
+
+class TestPopupApiAccounts(unittest.TestCase):
+    """Tests for _PopupApi.list_accounts / switch_account / save_slot.
+
+    These bridge JS to switch_ui's already-tested do_switch/do_save_current
+    (which swallow their own errors and return bool), so the popup must
+    never crash the app on a failed switch/save.
+    """
+
+    def _api(self):
+        return _PopupApi(MagicMock())
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe')
+    def test_list_accounts_returns_view_model(self, mock_list_slots_safe):
+        """list_accounts renders the current slots via popup_view.slots_to_view."""
+        slot = MagicMock(account_uuid='uuid-A', label='Alice', email='alice@x')
+        mock_list_slots_safe.return_value = ([slot], 'uuid-A')
+
+        result = self._api().list_accounts()
+
+        self.assertEqual(result, [
+            {'id': 'uuid-A', 'label': 'Alice', 'email': 'alice@x', 'active': True},
+        ])
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
+    def test_list_accounts_tolerates_slot_read_failure(self, _mock_list):
+        """A corrupted slot store (list_slots_safe already degrades to []) must not crash the popup."""
+        self.assertEqual(self._api().list_accounts(), [])
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
+    @patch('usage_monitor_for_claude.popup.switch_ui.do_switch', return_value=True)
+    def test_switch_account_delegates_to_do_switch(self, mock_do_switch, _mock_list):
+        """switch_account calls switch_ui.do_switch with the slot id and a no-op notify,
+        then returns the refreshed account list so the JS can re-render."""
+        result = self._api().switch_account('uuid-A')
+
+        self.assertEqual(mock_do_switch.call_args.args[0], 'uuid-A')
+        notify = mock_do_switch.call_args.kwargs['notify']
+        self.assertIsNone(notify('some title', 'some message'))  # must not raise
+        self.assertEqual(result, {'ok': True, 'accounts': []})
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
+    @patch('usage_monitor_for_claude.popup.switch_ui.do_switch', return_value=False)
+    def test_switch_account_reports_failure_without_raising(self, _mock_do_switch, _mock_list):
+        """A failed switch (e.g. Claude Code running) surfaces ok: False instead of raising."""
+        result = self._api().switch_account('uuid-A')
+        self.assertEqual(result['ok'], False)
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
+    @patch('usage_monitor_for_claude.popup.switch_ui.do_save_current', return_value=True)
+    def test_save_slot_delegates_to_do_save_current(self, mock_do_save_current, _mock_list):
+        """save_slot calls switch_ui.do_save_current with a no-op notify and returns the refreshed list."""
+        result = self._api().save_slot()
+
+        mock_do_save_current.assert_called_once()
+        notify = mock_do_save_current.call_args.kwargs['notify']
+        self.assertIsNone(notify('some title', 'some message'))  # must not raise
+        self.assertEqual(result, {'ok': True, 'accounts': []})
 
 
 # ---------------------------------------------------------------------------

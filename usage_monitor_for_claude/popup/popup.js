@@ -45,6 +45,9 @@ function init(config) {
         emailValue: document.getElementById('emailValue'),
         planRow: document.getElementById('planRow'),
         planValue: document.getElementById('planValue'),
+        accountsSection: document.getElementById('accountsSection'),
+        accountRows: document.getElementById('accountRows'),
+        saveSlotBtn: document.getElementById('saveSlotBtn'),
         usageSection: document.getElementById('usageSection'),
         headingUsage: document.getElementById('headingUsage'),
         usageBars: document.getElementById('usageBars'),
@@ -58,8 +61,50 @@ function init(config) {
         statusText: document.getElementById('statusText'),
     };
 
+    els.saveSlotBtn.addEventListener('click', saveSlot);
+
     updateData(config.data);
+    renderAccounts(config.accounts);
     requestAnimationFrame(() => document.body.classList.add('open'));
+}
+
+/**
+ * Render the "Accounts" section: one row per saved slot (dot + label, and
+ * either "active" or a Switch button), plus the always-visible Save button.
+ *
+ * @param {object[]} list - Account view models from popup_view.slots_to_view():
+ *   { id, label, email, active }.
+ */
+function renderAccounts(list) {
+    const accounts = list || [];
+    // Unlike the other sections, this one stays visible even with zero saved
+    // slots - the Save button is how a user creates their first slot.
+    els.accountsSection.classList.add('visible');
+    els.accountRows.replaceChildren(...accounts.map((account) => {
+        const row = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = (account.active ? '● ' : '') + account.label;
+        const dd = document.createElement('dd');
+        if (account.active) {
+            dd.textContent = 'active';
+        } else {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Switch';
+            button.addEventListener('click', () => switchAccount(account.id));
+            dd.appendChild(button);
+        }
+        row.append(dt, dd);
+        return row;
+    }));
+}
+
+function switchAccount(id) {
+    pywebview.api.switch_account(id).then((result) => renderAccounts(result.accounts));
+}
+
+function saveSlot() {
+    pywebview.api.save_slot().then((result) => renderAccounts(result.accounts));
 }
 
 function setupPinButton() {
@@ -207,6 +252,11 @@ function updateData(data) {
             return row;
         }));
     }
+
+    // Defensive: the periodic snapshot (_snapshot_to_dict) does not currently
+    // carry accounts (only the popup's own switch/save actions re-render the
+    // list), but re-render if a future data source ever includes it.
+    if (data.accounts) renderAccounts(data.accounts);
 
     updateStatus(data.status);
 }
