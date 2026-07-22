@@ -35,6 +35,22 @@ def build_account_menu_items(
     return items
 
 
+def list_slots_safe() -> tuple[list, str | None]:
+    """Return (slots, active_uuid) for the menu, never raising.
+
+    A corrupted/undecryptable slot file must not crash the tray thread.
+    """
+    try:
+        slots = accounts.list_slots()
+    except Exception:
+        slots = []
+    try:
+        active = accounts.active_account_uuid()
+    except Exception:
+        active = None
+    return slots, active
+
+
 def do_switch(slot_id: str, notify: Callable[[str, str], None]) -> bool:
     try:
         slot = accounts.switch_to(slot_id)

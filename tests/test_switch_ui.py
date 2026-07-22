@@ -34,3 +34,25 @@ def test_do_switch_success(monkeypatch):
     msgs = []
     ok = switch_ui.do_switch("uuid-A", notify=lambda t, m: msgs.append((t, m)))
     assert ok is True and "Alice" in msgs[0][1]
+
+def test_list_slots_safe_returns_data(monkeypatch):
+    fake_slots = [FakeSlot("uuid-A", "Alice"), FakeSlot("uuid-B", "Bob")]
+    monkeypatch.setattr(accounts, "list_slots", lambda: fake_slots)
+    monkeypatch.setattr(accounts, "active_account_uuid", lambda: "uuid-A")
+    slots, active = switch_ui.list_slots_safe()
+    assert slots == fake_slots
+    assert active == "uuid-A"
+
+def test_list_slots_safe_swallows_list_error(monkeypatch):
+    def boom():
+        raise Exception("boom")
+    monkeypatch.setattr(accounts, "list_slots", boom)
+    slots, active = switch_ui.list_slots_safe()
+    assert slots == []
+
+def test_list_slots_safe_swallows_active_error(monkeypatch):
+    def boom():
+        raise Exception("boom")
+    monkeypatch.setattr(accounts, "active_account_uuid", boom)
+    slots, active = switch_ui.list_slots_safe()
+    assert active is None

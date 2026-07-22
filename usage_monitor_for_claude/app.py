@@ -18,7 +18,6 @@ from typing import Any
 
 import pystray  # type: ignore[import-untyped]  # no type stubs available
 
-from .accounts import active_account_uuid, list_slots
 from .api import api_headers, read_access_token
 from .autostart import is_autostart_enabled, set_autostart, sync_autostart_path
 from .cache import UsageCache
@@ -34,7 +33,7 @@ from .settings import (
 from .formatting import elapsed_pct, field_period, format_credits, format_tooltip, parse_field_name, popup_label
 from .i18n import T
 from .popup import UsagePopup
-from .switch_ui import build_account_menu_items, do_save_current, do_switch
+from .switch_ui import build_account_menu_items, do_save_current, do_switch, list_slots_safe
 from .tray_icon import create_icon_image, create_status_image, taskbar_uses_light_theme, watch_theme_change
 
 __all__ = ['UsageMonitorForClaude', 'crash_log']
@@ -214,8 +213,7 @@ class UsageMonitorForClaude:
         form), so this re-runs - and the ● marker moves and the slot list
         is re-read - every time the submenu is opened, not just at startup.
         """
-        slots = list_slots()
-        active = active_account_uuid()
+        slots, active = list_slots_safe()
         return build_account_menu_items(
             slots, active, on_switch=self.on_switch_account, on_save=self.on_save_slot,
         )
@@ -230,7 +228,10 @@ class UsageMonitorForClaude:
         self.icon.update_menu()
 
     def _notify_account_event(self, title: str, message: str) -> None:
-        self.icon.notify(message, title)
+        try:
+            self.icon.notify(message, title)
+        except Exception:
+            pass
 
     def on_test_reset_5h(self, icon: Any = None, item: Any = None) -> None:
         run_event_command(ON_RESET_COMMAND, {
