@@ -88,8 +88,12 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)  # atomic on the same NTFS volume
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)  # atomic on the same NTFS volume
+    except Exception:
+        tmp.unlink(missing_ok=True)  # best-effort: don't leave a stray .tmp
+        raise
 
 
 @dataclass
@@ -98,8 +102,12 @@ class Backup:
     files: dict[str, Path] = field(default_factory=dict)  # original path -> .enc file
 
     def restore(self) -> None:
-        for original, enc in self.files.items():
-            data = crypto.unprotect(enc.read_bytes())
+        # Decrypt everything first; if any decryption fails, write nothing.
+        decrypted = {
+            original: crypto.unprotect(enc.read_bytes())
+            for original, enc in self.files.items()
+        }
+        for original, data in decrypted.items():
             atomic_write_bytes(Path(original), data)
 
 
