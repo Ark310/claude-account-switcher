@@ -228,12 +228,16 @@ class _PopupApi:
         return _list_accounts()
 
     def switch_account(self, slot_id: str) -> dict[str, Any]:
-        ok = switch_ui.do_switch(slot_id, notify=lambda _title, _msg: None)
-        return {'ok': ok, 'accounts': _list_accounts()}
+        captured: list[tuple[str, str]] = []
+        ok = switch_ui.do_switch(slot_id, notify=lambda t, m: captured.append((t, m)))
+        message = captured[-1][1] if captured else ''
+        return {'ok': ok, 'accounts': _list_accounts(), 'message': message}
 
     def save_slot(self) -> dict[str, Any]:
-        ok = switch_ui.do_save_current(notify=lambda _title, _msg: None)
-        return {'ok': ok, 'accounts': _list_accounts()}
+        captured: list[tuple[str, str]] = []
+        ok = switch_ui.do_save_current(notify=lambda t, m: captured.append((t, m)))
+        message = captured[-1][1] if captured else ''
+        return {'ok': ok, 'accounts': _list_accounts(), 'message': message}
 
     def report_height(self, height: int) -> None:
         """Called by JS ResizeObserver when content height changes.

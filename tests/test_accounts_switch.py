@@ -65,6 +65,25 @@ def test_switch_blocks_expired_refresh_token(tmp_path, monkeypatch):
     cj = json.loads(accounts.claude_json_path().read_text())
     assert cj["oauthAccount"]["accountUuid"] == "uuid-B"
 
+def test_self_switch_is_noop_preserves_credentials(tmp_path, monkeypatch):
+    _env(tmp_path, monkeypatch)
+    _write_account(tmp_path, "uuid-A", "tokA", "user-A", "a@x.com")
+    accounts.save_slot(accounts.snapshot_current())  # slot for uuid-A saved
+
+    # Simulate Claude Code refreshing the access token on disk since the
+    # slot was last saved - switch_to must not revert this.
+    creds_path = accounts.credentials_path()
+    creds = json.loads(creds_path.read_text())
+    creds["claudeAiOauth"]["accessToken"] = "tokA-fresh"
+    creds_path.write_text(json.dumps(creds))
+
+    result = accounts.switch_to("uuid-A")   # uuid-A is the active account
+
+    creds_after = json.loads(creds_path.read_text())
+    assert creds_after["claudeAiOauth"]["accessToken"] == "tokA-fresh"
+    assert isinstance(result, accounts.Slot)
+    assert result.account_uuid == "uuid-A"
+
 def test_switch_rolls_back_on_verify_failure(tmp_path, monkeypatch):
     _env(tmp_path, monkeypatch)
     _write_account(tmp_path, "uuid-A", "tokA", "user-A", "a@x.com")

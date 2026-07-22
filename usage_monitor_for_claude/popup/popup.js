@@ -48,6 +48,7 @@ function init(config) {
         accountsSection: document.getElementById('accountsSection'),
         accountRows: document.getElementById('accountRows'),
         saveSlotBtn: document.getElementById('saveSlotBtn'),
+        accountsStatus: document.getElementById('accountsStatus'),
         usageSection: document.getElementById('usageSection'),
         headingUsage: document.getElementById('headingUsage'),
         usageBars: document.getElementById('usageBars'),
@@ -99,12 +100,29 @@ function renderAccounts(list) {
     }));
 }
 
+/**
+ * Show or clear the accounts section's inline status line.
+ *
+ * A failed switch/save (e.g. Claude Code still running) must be visible to
+ * the user, not just silently re-render the (unchanged) account list.
+ */
+function setAccountsStatus(message, isError) {
+    els.accountsStatus.textContent = message || '';
+    els.accountsStatus.classList.toggle('error', !!isError);
+}
+
 function switchAccount(id) {
-    pywebview.api.switch_account(id).then((result) => renderAccounts(result.accounts));
+    pywebview.api.switch_account(id).then((result) => {
+        renderAccounts(result.accounts);
+        setAccountsStatus(result.ok ? '' : result.message, !result.ok);
+    });
 }
 
 function saveSlot() {
-    pywebview.api.save_slot().then((result) => renderAccounts(result.accounts));
+    pywebview.api.save_slot().then((result) => {
+        renderAccounts(result.accounts);
+        setAccountsStatus(result.ok ? '' : result.message, !result.ok);
+    });
 }
 
 function setupPinButton() {

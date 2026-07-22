@@ -105,7 +105,12 @@ def list_slots() -> list[Slot]:
         return []
     out: list[Slot] = []
     for f in sorted(d.glob("*.bin")):
-        out.append(Slot.from_json(crypto.unprotect(f.read_bytes()).decode("utf-8")))
+        try:
+            out.append(Slot.from_json(crypto.unprotect(f.read_bytes()).decode("utf-8")))
+        except Exception:
+            # A single corrupt/undecryptable slot file must not hide every
+            # other (good) account - skip it and keep going.
+            continue
     return out
 
 
@@ -148,6 +153,17 @@ def switch_to(slot_id: str) -> Slot:
     Code is running; re-snapshots the outgoing account; backs up, writes,
     verifies, and rolls back on any failure."""
     guard.ensure_claude_not_running()
+
+    # Self-switch short-circuit: if slot_id is already the active account
+    # AND it exists as a saved slot, this is a no-op. Returning early here
+    # (before any writes) is what protects a token Claude Code may have
+    # refreshed on disk since the slot was last saved - the normal switch
+    # path below would overwrite that fresh token with the stale stored
+    # one. If the slot doesn't exist, fall through so the normal
+    # SlotNotFoundError path still applies.
+    if slot_id == active_account_uuid() and (slots_dir() / f"{slot_id}.bin").exists():
+        return get_slot(slot_id)
+
     target = get_slot(slot_id)  # raises SlotNotFoundError
     if _refresh_token_expired(target):
         raise SlotExpiredError(target.label)

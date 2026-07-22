@@ -620,7 +620,7 @@ class TestPopupApiAccounts(unittest.TestCase):
         self.assertEqual(mock_do_switch.call_args.args[0], 'uuid-A')
         notify = mock_do_switch.call_args.kwargs['notify']
         self.assertIsNone(notify('some title', 'some message'))  # must not raise
-        self.assertEqual(result, {'ok': True, 'accounts': []})
+        self.assertEqual(result, {'ok': True, 'accounts': [], 'message': ''})
 
     @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
     @patch('usage_monitor_for_claude.popup.switch_ui.do_switch', return_value=False)
@@ -628,6 +628,23 @@ class TestPopupApiAccounts(unittest.TestCase):
         """A failed switch (e.g. Claude Code running) surfaces ok: False instead of raising."""
         result = self._api().switch_account('uuid-A')
         self.assertEqual(result['ok'], False)
+
+    @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
+    def test_switch_account_returns_message_on_failure(self, _mock_list):
+        """A refused switch must surface the notify() message to the caller, not swallow it.
+
+        Without this, the popup's Switch button fails silently: renderAccounts()
+        runs but the user never learns *why* nothing changed.
+        """
+        def fake_do_switch(slot_id, notify):
+            notify('Cannot switch', 'Claude Code is running. Close it first.')
+            return False
+
+        with patch('usage_monitor_for_claude.popup.switch_ui.do_switch', side_effect=fake_do_switch):
+            result = self._api().switch_account('uuid-A')
+
+        self.assertEqual(result['ok'], False)
+        self.assertEqual(result['message'], 'Claude Code is running. Close it first.')
 
     @patch('usage_monitor_for_claude.popup.switch_ui.list_slots_safe', return_value=([], None))
     @patch('usage_monitor_for_claude.popup.switch_ui.do_save_current', return_value=True)
@@ -638,7 +655,7 @@ class TestPopupApiAccounts(unittest.TestCase):
         mock_do_save_current.assert_called_once()
         notify = mock_do_save_current.call_args.kwargs['notify']
         self.assertIsNone(notify('some title', 'some message'))  # must not raise
-        self.assertEqual(result, {'ok': True, 'accounts': []})
+        self.assertEqual(result, {'ok': True, 'accounts': [], 'message': ''})
 
 
 # ---------------------------------------------------------------------------

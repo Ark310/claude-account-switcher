@@ -85,6 +85,19 @@ def test_snapshot_and_active_uuid_degrade_when_claude_json_is_list(tmp_path, mon
         accounts.snapshot_current()
     assert accounts.active_account_uuid() is None
 
+def test_list_slots_skips_corrupt_file(tmp_path, monkeypatch):
+    _setup_home(tmp_path, monkeypatch)
+    accounts.save_slot(accounts.snapshot_current())   # one GOOD slot (uuid-A)
+
+    # A second, corrupt slot file that cannot be DPAPI-unprotected/decoded.
+    corrupt_path = accounts.slots_dir() / "corrupt-slot.bin"
+    corrupt_path.write_bytes(b"not-a-valid-dpapi-blob")
+
+    slots = accounts.list_slots()   # must not raise
+
+    assert len(slots) == 1
+    assert slots[0].account_uuid == "uuid-A"
+
 def test_snapshot_rejects_nondict_credentials(tmp_path, monkeypatch):
     cfg = tmp_path / ".claude"; cfg.mkdir()
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
