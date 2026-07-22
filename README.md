@@ -40,7 +40,7 @@ This tool handles your Claude Code OAuth token, so you should be able to verify 
 
 - **Single network destination** - communicates exclusively with `api.anthropic.com`, no other hosts
 - **Credentials stay local** - the OAuth token is used only in HTTP Authorization headers, never logged, stored elsewhere, or transmitted to third parties
-- **Read-only** - the app never writes files to disk
+- **Read-only by default** - the core usage monitor never writes files to disk; the optional Account Switcher (see below) is the sole exception, writing only its own encrypted slot/backup files
 - **No dynamic code execution** - no `eval()`, `exec()`, `compile()`, or dynamic imports
 - **No obfuscation** - no encoded strings, no hidden URLs, no minified logic
 - **Modular architecture** - small, focused modules with security-critical code (credentials, API calls) isolated in a single file ([`api.py`](usage_monitor_for_claude/api.py))
@@ -136,13 +136,13 @@ After that, switching between the saved accounts is instant and works entirely o
 
 ### What does and doesn't change
 
-- A switch only swaps the account **identity** - the OAuth token in `.credentials.json` and the `oauthAccount`/`userID` fields in `.claude.json`.
+- A switch only swaps the account **identity** - `.credentials.json` is replaced wholesale with the slot's stored OAuth object, and only the `oauthAccount`/`userID` fields in `.claude.json` are replaced.
 - **Projects, conversation history, and instructions (CLAUDE.md, settings, MCP config, etc.) are shared across accounts and untouched by a switch** - Claude Code keeps reading from the same `~/.claude` config directory, just authenticated as a different account afterwards.
 - The tray icon and popup refresh immediately to show the newly active account's usage.
 
 ### Storage & safety
 
-- Saved slots and pre-switch backups live under `%LOCALAPPDATA%\ClaudeAccountSwitcher\` (`slots\` and `backups\`), each file DPAPI-encrypted (`CryptProtectData`) to your Windows user account - unreadable by other users or if copied to another machine.
+- Saved slots and pre-switch backups live under `%LOCALAPPDATA%\ClaudeAccountSwitcher\` (`slots\` and `backups\`), each file DPAPI-encrypted (`CryptProtectData`, current-user scope) to your Windows user account. This protects your saved tokens from other Windows accounts, malware, and disk/backup theft - but **not** from the person you share this Windows login with: they sign in as the same Windows user and can decrypt the same files. The switcher is a convenience tool for people who already trust each other with the shared machine, not a wall between them.
 - A switch re-snapshots the outgoing account first (so a token Claude Code silently refreshed is not lost), creates an encrypted backup, writes the new credentials atomically, then verifies the result - any failure rolls back automatically to the pre-switch state. The 10 most recent backups are kept.
 - This is the only feature in Usage Monitor for Claude that writes to disk - everything else described under Security & Transparency above remains read-only. All writes made by the switcher stay local to your machine and are encrypted the same way as slots.
 - If a saved account's session has fully expired, switching to it is refused with a message asking you to log in to it once more in Claude Code and re-save the slot.
@@ -157,7 +157,7 @@ This flow needs two real Claude accounts and a live GUI, so it isn't covered by 
 - [ ] Close all Claude Code windows, then use the tray/popup to **Switch** to account 1.
 - [ ] Open Claude Code - confirm it is account 1, and a previously-open project's history/instructions are intact.
 - [ ] Confirm the tray/popup usage gauge now reflects account 1.
-- [ ] With Claude Code open, attempt a switch - confirm it is refused with the "Close Claude Code first" notification.
+- [ ] With Claude Code open, attempt a switch - confirm it is refused with the "Claude Code is running. Close it first." notification.
 
 ---
 
