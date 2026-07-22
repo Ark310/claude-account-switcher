@@ -352,19 +352,31 @@ class UsageCache:
         result = RefreshResult(success=True, updated=False, old_version='', new_version='', error='')
 
         if read_access_token() in (token_before, None):
-            # Token unchanged - refresh it via the CLI (claude update).
-            result = refresh_token()
-            if not result.success:
-                log.info('token refresh failed: %s', result.error)
-                return None, None
+            # Token unchanged since the failed request. Prefer a real OAuth
+            # refresh - mint a new access token from the durable refresh token
+            # and write it back - and fall back to `claude update` only if that
+            # produced no new token (e.g. rate-limited or no refresh token).
+            from . import accounts
+            try:
+                minted = accounts.refresh_active_credentials()
+            except Exception:
+                minted = False
 
-            if read_access_token() == token_before:
-                log.info('token refresh succeeded but token unchanged')
-                return None, None
+            if minted and read_access_token() != token_before:
+                log.info('token minted via OAuth refresh, retrying fetch_usage')
+            else:
+                result = refresh_token()
+                if not result.success:
+                    log.info('token refresh failed: %s', result.error)
+                    return None, None
 
-            log.info('token changed via refresh, retrying fetch_usage')
+                if read_access_token() == token_before:
+                    log.info('token refresh succeeded but token unchanged')
+                    return None, None
+
+                log.info('token changed via CLI refresh, retrying fetch_usage')
         else:
-            log.info('token already changed, retrying fetch_usage without CLI refresh')
+            log.info('token already changed, retrying fetch_usage without refresh')
 
         data = fetch_usage()
         if 'error' not in data:

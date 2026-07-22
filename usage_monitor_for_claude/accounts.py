@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import crypto, guard
+from . import api, crypto, guard
 
 
 class NotLoggedInError(RuntimeError):
@@ -140,12 +140,102 @@ class SlotExpiredError(RuntimeError):
     """Target slot's refresh token has expired; it needs a fresh login."""
 
 
+class NoUsableTokenError(RuntimeError):
+    """The slot has no usable session: its access token is empty/expired and
+    it could not be refreshed (no refresh token, or the refresh failed)."""
+
+
+def has_usable_credentials(slot: Slot) -> bool:
+    """True if the slot carries a non-empty refresh token - the durable
+    credential a switch actually needs. A slot without one is a dead capture
+    (saved before Claude Code wrote its tokens) and cannot authenticate."""
+    return bool(slot.credentials.get("refreshToken"))
+
+
 def _refresh_token_expired(slot: Slot) -> bool:
     exp = slot.credentials.get("refreshTokenExpiresAt")
     if not exp:
         return False  # unknown -> let Claude Code try to refresh
     now_ms = datetime.now(timezone.utc).timestamp() * 1000
     return float(exp) < now_ms
+
+
+def _access_token_stale(oauth: dict) -> bool:
+    """True if the access token is missing, empty, or within 60s of expiry."""
+    if not oauth.get("accessToken"):
+        return True
+    exp = oauth.get("expiresAt")
+    if not exp:
+        return True  # no expiry info -> refresh to be safe
+    now_ms = datetime.now(timezone.utc).timestamp() * 1000
+    return float(exp) <= now_ms + 60_000
+
+
+def _mint_from_refresh(oauth: dict) -> tuple[dict, bool]:
+    """Exchange the refresh token for a fresh access token unconditionally.
+
+    Returns ``(new_oauth, changed)``. ``changed`` is False (and the input is
+    returned unchanged) when there is no refresh token or the exchange fails -
+    callers decide how to handle the still-stale credentials.
+    """
+    refresh = oauth.get("refreshToken")
+    if not refresh:
+        return oauth, False
+    resp = api.refresh_access_token(refresh)
+    if resp.get("error") or not resp.get("access_token"):
+        return oauth, False
+    new = dict(oauth)
+    new["accessToken"] = resp["access_token"]
+    if resp.get("refresh_token"):
+        new["refreshToken"] = resp["refresh_token"]
+    if resp.get("expires_in"):
+        new["expiresAt"] = int(
+            (datetime.now(timezone.utc).timestamp() + float(resp["expires_in"])) * 1000)
+    return new, True
+
+
+def _ensure_fresh_oauth(oauth: dict) -> tuple[dict, bool]:
+    """Refresh the access token only if it is stale. Returns ``(oauth, changed)``."""
+    if not _access_token_stale(oauth):
+        return oauth, False
+    return _mint_from_refresh(oauth)
+
+
+def refresh_active_credentials() -> bool:
+    """Force-mint a fresh access token for the active account and write it
+    back to ``.credentials.json`` (and its slot, if saved). Returns True when
+    the on-disk access token changed. Used to self-heal a 401 during polling."""
+    try:
+        creds = _read_json(credentials_path())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return False
+    oauth = creds.get("claudeAiOauth") if isinstance(creds, dict) else None
+    if not isinstance(oauth, dict):
+        return False
+    new, changed = _mint_from_refresh(oauth)
+    if not changed:
+        return False
+    creds["claudeAiOauth"] = new
+    guard.atomic_write_bytes(
+        credentials_path(), json.dumps(creds, ensure_ascii=False).encode("utf-8"))
+    _persist_refreshed_slot(new)
+    return True
+
+
+def _persist_refreshed_slot(oauth: dict) -> None:
+    """If the active account is a saved slot, update its stored credentials so
+    the next switch starts from the freshest tokens. Best-effort."""
+    uuid = active_account_uuid()
+    if not uuid:
+        return
+    path = slots_dir() / f"{uuid}.bin"
+    if not path.exists():
+        return
+    try:
+        slot = get_slot(uuid)
+        save_slot(replace(slot, credentials=oauth))
+    except Exception:
+        pass  # a failed refresh-persist must never break the caller
 
 
 def switch_to(slot_id: str) -> Slot:
@@ -168,6 +258,14 @@ def switch_to(slot_id: str) -> Slot:
     if _refresh_token_expired(target):
         raise SlotExpiredError(target.label)
 
+    # Mint a fresh access token from the durable refresh token when the
+    # snapshotted one is empty or expired (it is ephemeral). Only hits the
+    # network when actually stale, so a still-valid slot switches offline.
+    # Done before any file write so we can refuse cleanly with nothing touched.
+    oauth_to_write, refreshed = _ensure_fresh_oauth(target.credentials)
+    if not oauth_to_write.get("accessToken"):
+        raise NoUsableTokenError(target.label)
+
     # 1. Re-snapshot the currently-active account so a token Claude Code
     #    refreshed since last snapshot is not lost.
     try:
@@ -180,10 +278,10 @@ def switch_to(slot_id: str) -> Slot:
         [credentials_path(), claude_json_path()], backups_dir())
 
     try:
-        # 3a. Replace credentials wholesale.
+        # 3a. Replace credentials wholesale (with the freshened token).
         guard.atomic_write_bytes(
             credentials_path(),
-            json.dumps({"claudeAiOauth": target.credentials},
+            json.dumps({"claudeAiOauth": oauth_to_write},
                        ensure_ascii=False).encode("utf-8"))
 
         # 3b. Surgically replace ONLY oauthAccount + userID in .claude.json.
@@ -202,6 +300,14 @@ def switch_to(slot_id: str) -> Slot:
     except Exception:
         backup.restore()
         raise
+
+    # Persist a refreshed/rotated token back into the slot so the next switch
+    # starts from the newest credentials (best-effort; never fail the switch).
+    if refreshed:
+        try:
+            save_slot(replace(target, credentials=oauth_to_write))
+        except Exception:
+            pass
 
     guard.prune_backups(backups_dir())
     return target

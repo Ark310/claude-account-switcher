@@ -19,11 +19,17 @@ import requests
 
 from .i18n import T
 
-__all__ = ['API_URL_USAGE', 'API_URL_PROFILE', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CREDENTIALS', 'read_access_token', 'api_headers', 'fetch_usage', 'fetch_profile']
+__all__ = ['API_URL_USAGE', 'API_URL_PROFILE', 'OAUTH_TOKEN_URL', 'OAUTH_CLIENT_ID', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CREDENTIALS', 'read_access_token', 'api_headers', 'fetch_usage', 'fetch_profile', 'refresh_access_token']
 
 # API endpoints & credentials
 API_URL_USAGE = 'https://api.anthropic.com/api/oauth/usage'
 API_URL_PROFILE = 'https://api.anthropic.com/api/oauth/profile'
+# OAuth token endpoint used to exchange a durable refresh token for a fresh
+# short-lived access token. Endpoint and client id are Claude Code's own,
+# extracted from the installed CLI binary (not guessed). The refresh token is
+# sent ONLY here, to Anthropic's official OAuth host.
+OAUTH_TOKEN_URL = 'https://platform.claude.com/v1/oauth/token'
+OAUTH_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
 CLAUDE_CONFIG_DIR = Path(os.environ.get('CLAUDE_CONFIG_DIR', '')) if os.environ.get('CLAUDE_CONFIG_DIR') else Path.home() / '.claude'
 CLAUDE_CREDENTIALS = CLAUDE_CONFIG_DIR / '.credentials.json'
 _FALLBACK_USER_AGENT = 'claude-code/2.1.204'
@@ -104,6 +110,55 @@ def fetch_profile() -> dict[str, Any] | None:
         return resp.json()
     except Exception:
         return None
+
+
+def refresh_access_token(refresh_token: str) -> dict[str, Any]:
+    """Exchange a refresh token for a fresh access token (OAuth refresh grant).
+
+    The access token in Claude's credentials file is short-lived (and often
+    empty at rest); the refresh token is the durable credential. This mints a
+    new access token so the monitor can authenticate immediately after an
+    account switch, instead of depending on Claude Code to do it later.
+
+    Returns the raw token response on success (keys include ``access_token``,
+    optionally ``refresh_token``, and ``expires_in``), or ``{'error': ...}``.
+    The refresh token is transmitted only to ``OAUTH_TOKEN_URL``.
+    """
+    if not refresh_token:
+        return {'error': T['no_token']}
+
+    try:
+        resp = requests.post(
+            OAUTH_TOKEN_URL,
+            headers={'Content-Type': 'application/json', 'User-Agent': _user_agent()},
+            json={
+                'grant_type': 'refresh_token',
+                'refresh_token': refresh_token,
+                'client_id': OAUTH_CLIENT_ID,
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not isinstance(data, dict) or not data.get('access_token'):
+            return {'error': T['auth_expired']}
+        return data
+    except requests.ConnectionError:
+        return {'error': T['connection_error']}
+    except requests.HTTPError as e:
+        code = e.response.status_code if e.response is not None else 0
+        server_msg = _extract_server_message(e.response)
+        extra: dict[str, Any] = {'server_message': server_msg} if server_msg else {}
+        if code == 429:
+            retry = _parse_retry_after(e.response)
+            if retry is not None:
+                extra['retry_after'] = retry
+            return {**extra, 'error': T['http_error'].format(code=429), 'rate_limited': True}
+        if code == 401:
+            return {**extra, 'error': T['auth_expired'], 'auth_error': True}
+        return {**extra, 'error': T['http_error'].format(code=code or '?')}
+    except Exception:
+        return {'error': T['connection_error']}
 
 
 # Helpers

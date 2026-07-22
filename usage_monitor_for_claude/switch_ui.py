@@ -64,6 +64,10 @@ def do_switch(slot_id: str, notify: Callable[[str, str], None]) -> bool:
         notify("Cannot switch", "That account needs re-login (session expired). "
                                 "Log in to it once in Claude Code, then Save it again.")
         return False
+    except accounts.NoUsableTokenError:
+        notify("Cannot switch", "That account has no valid saved session. Open Claude "
+                                "Code as that account, send one prompt, then Save it again.")
+        return False
     except Exception as exc:  # rollback already happened inside switch_to
         notify("Switch failed", f"Rolled back. ({type(exc).__name__})")
         return False
@@ -74,10 +78,18 @@ def do_switch(slot_id: str, notify: Callable[[str, str], None]) -> bool:
 def do_save_current(notify: Callable[[str, str], None]) -> bool:
     try:
         slot = accounts.snapshot_current()
-        accounts.save_slot(slot)
     except accounts.NotLoggedInError:
         notify("Cannot save", "No Claude account is currently logged in.")
         return False
+    if not accounts.has_usable_credentials(slot):
+        # Captured before Claude Code wrote its tokens (e.g. right after
+        # /login) - saving it would produce a dead slot that can't authenticate.
+        notify("Not fully logged in",
+               "This account isn't ready to save yet. In Claude Code, send one "
+               "prompt as this account so it stores its login, then Save again.")
+        return False
+    try:
+        accounts.save_slot(slot)
     except Exception as exc:
         notify("Save failed", f"Not saved. ({type(exc).__name__})")
         return False

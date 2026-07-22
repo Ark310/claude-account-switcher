@@ -230,6 +230,14 @@ class _PopupApi:
     def switch_account(self, slot_id: str) -> dict[str, Any]:
         captured: list[tuple[str, str]] = []
         ok = switch_ui.do_switch(slot_id, notify=lambda t, m: captured.append((t, m)))
+        if ok:
+            # Refresh usage for the newly active account immediately so the
+            # popup's usage bars update now, instead of waiting for the poll
+            # loop to notice the switch.
+            try:
+                self._popup.app.update(force=True)
+            except Exception:
+                pass
         message = captured[-1][1] if captured else ''
         return {'ok': ok, 'accounts': _list_accounts(), 'message': message}
 

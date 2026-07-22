@@ -59,6 +59,9 @@ def test_list_slots_safe_swallows_active_error(monkeypatch):
 
 def test_do_save_current_reports_generic_failure(monkeypatch):
     fake = FakeSlot("uuid-A", "Alice")
+    # Give it a usable refresh token so it passes the empty-slot guard and
+    # actually reaches save_slot (whose failure this test exercises).
+    fake.credentials = {"refreshToken": "rt"}
     monkeypatch.setattr(accounts, "snapshot_current", lambda: fake)
     def boom(slot):
         raise Exception("disk full")
