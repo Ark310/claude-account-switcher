@@ -78,5 +78,8 @@ def do_save_current(notify: Callable[[str, str], None]) -> bool:
     except accounts.NotLoggedInError:
         notify("Cannot save", "No Claude account is currently logged in.")
         return False
+    except Exception as exc:
+        notify("Save failed", f"Not saved. ({type(exc).__name__})")
+        return False
     notify("Account saved", f"Saved slot: {slot.label}")
     return True

@@ -220,12 +220,18 @@ class UsageMonitorForClaude:
 
     def on_switch_account(self, slot_id: str) -> None:
         if do_switch(slot_id, self._notify_account_event):
-            self.update(force=True)  # refresh usage for the newly active account
-            self.icon.update_menu()
+            try:
+                self.update(force=True)  # refresh usage for the newly active account
+                self.icon.update_menu()
+            except Exception:
+                pass
 
     def on_save_slot(self) -> None:
         do_save_current(self._notify_account_event)
-        self.icon.update_menu()
+        try:
+            self.icon.update_menu()
+        except Exception:
+            pass
 
     def _notify_account_event(self, title: str, message: str) -> None:
         try:

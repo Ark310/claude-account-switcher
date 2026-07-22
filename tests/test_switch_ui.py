@@ -56,3 +56,14 @@ def test_list_slots_safe_swallows_active_error(monkeypatch):
     monkeypatch.setattr(accounts, "active_account_uuid", boom)
     slots, active = switch_ui.list_slots_safe()
     assert active is None
+
+def test_do_save_current_reports_generic_failure(monkeypatch):
+    fake = FakeSlot("uuid-A", "Alice")
+    monkeypatch.setattr(accounts, "snapshot_current", lambda: fake)
+    def boom(slot):
+        raise Exception("disk full")
+    monkeypatch.setattr(accounts, "save_slot", boom)
+    msgs = []
+    ok = switch_ui.do_save_current(notify=lambda t, m: msgs.append((t, m)))
+    assert ok is False
+    assert msgs and ("Not saved" in msgs[0][1] or "Exception" in msgs[0][1])
