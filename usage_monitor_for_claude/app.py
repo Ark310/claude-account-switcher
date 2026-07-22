@@ -18,6 +18,7 @@ from typing import Any
 
 import pystray  # type: ignore[import-untyped]  # no type stubs available
 
+from .accounts import active_account_uuid, list_slots
 from .api import api_headers, read_access_token
 from .autostart import is_autostart_enabled, set_autostart, sync_autostart_path
 from .cache import UsageCache
@@ -33,6 +34,7 @@ from .settings import (
 from .formatting import elapsed_pct, field_period, format_credits, format_tooltip, parse_field_name, popup_label
 from .i18n import T
 from .popup import UsagePopup
+from .switch_ui import build_account_menu_items, do_save_current, do_switch
 from .tray_icon import create_icon_image, create_status_image, taskbar_uses_light_theme, watch_theme_change
 
 __all__ = ['UsageMonitorForClaude', 'crash_log']
@@ -163,6 +165,7 @@ class UsageMonitorForClaude:
                     pystray.MenuItem(T['test_startup'], self.on_test_startup, enabled=bool(ON_STARTUP_COMMAND)),
                     pystray.MenuItem(T['test_double_click'], self.on_test_double_click, enabled=bool(ON_DOUBLE_CLICK_COMMAND)),
                 ), enabled=bool(ON_RESET_COMMAND or ON_STARTUP_COMMAND or ON_THRESHOLD_COMMAND or ON_DOUBLE_CLICK_COMMAND)),
+                pystray.MenuItem('Accounts', pystray.Menu(self._accounts_menu_items)),
                 pystray.MenuItem(T['restart'], self.on_restart),
                 pystray.Menu.SEPARATOR,
                 pystray.MenuItem(T['menu_project'], self.on_open_project),
@@ -203,6 +206,31 @@ class UsageMonitorForClaude:
 
     def on_open_project(self, icon: Any = None, item: Any = None) -> None:
         webbrowser.open(PROJECT_URL)
+
+    def _accounts_menu_items(self) -> list[pystray.MenuItem]:
+        """Build the Accounts submenu items fresh from the slot store.
+
+        Passed to ``pystray.Menu`` as a bare callable (its documented lazy
+        form), so this re-runs - and the ● marker moves and the slot list
+        is re-read - every time the submenu is opened, not just at startup.
+        """
+        slots = list_slots()
+        active = active_account_uuid()
+        return build_account_menu_items(
+            slots, active, on_switch=self.on_switch_account, on_save=self.on_save_slot,
+        )
+
+    def on_switch_account(self, slot_id: str) -> None:
+        if do_switch(slot_id, self._notify_account_event):
+            self.update(force=True)  # refresh usage for the newly active account
+            self.icon.update_menu()
+
+    def on_save_slot(self) -> None:
+        do_save_current(self._notify_account_event)
+        self.icon.update_menu()
+
+    def _notify_account_event(self, title: str, message: str) -> None:
+        self.icon.notify(message, title)
 
     def on_test_reset_5h(self, icon: Any = None, item: Any = None) -> None:
         run_event_command(ON_RESET_COMMAND, {

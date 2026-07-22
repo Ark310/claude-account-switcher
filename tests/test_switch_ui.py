@@ -1,0 +1,36 @@
+import pytest
+from usage_monitor_for_claude import switch_ui, accounts, guard
+
+class FakeSlot:
+    def __init__(self, uuid, label): self.account_uuid = uuid; self.id = uuid; self.label = label; self.email = label + "@x"
+
+def test_menu_marks_active_and_titles():
+    slots = [FakeSlot("uuid-A", "Alice"), FakeSlot("uuid-B", "Bob")]
+    items = switch_ui.build_account_menu_items(
+        slots, "uuid-B", on_switch=lambda sid: None, on_save=lambda: None)
+    # first two items are the accounts, last is "Save current as slot"
+    assert "Alice" in items[0].text and "●" not in items[0].text  # inactive: no dot
+    assert "Bob" in items[1].text and "●" in items[1].text        # active: dot
+    assert "Save current" in items[-1].text
+
+def test_menu_switch_callback_passes_slot_id():
+    captured = {}
+    slots = [FakeSlot("uuid-A", "Alice")]
+    items = switch_ui.build_account_menu_items(
+        slots, "uuid-A", on_switch=lambda sid: captured.setdefault("id", sid),
+        on_save=lambda: None)
+    items[0](None)   # pystray.MenuItem.__call__(icon) invokes the action(icon, item)
+    assert captured["id"] == "uuid-A"
+
+def test_do_switch_reports_claude_running(monkeypatch):
+    msgs = []
+    monkeypatch.setattr(accounts, "switch_to",
+                        lambda sid: (_ for _ in ()).throw(guard.ClaudeRunningError("x")))
+    ok = switch_ui.do_switch("uuid-A", notify=lambda t, m: msgs.append((t, m)))
+    assert ok is False and msgs and "Claude" in msgs[0][1]
+
+def test_do_switch_success(monkeypatch):
+    monkeypatch.setattr(accounts, "switch_to", lambda sid: FakeSlot("uuid-A", "Alice"))
+    msgs = []
+    ok = switch_ui.do_switch("uuid-A", notify=lambda t, m: msgs.append((t, m)))
+    assert ok is True and "Alice" in msgs[0][1]
