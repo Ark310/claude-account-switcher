@@ -115,6 +115,52 @@ The app never creates or modifies this file. See [Configuration](docs/configurat
 
 ---
 
+## Account Switcher
+
+Switch between two (or more) Claude accounts on the same Windows login without running `/logout` and `/login` in Claude Code every time - useful if you juggle a personal and a work account, or several work accounts, on one machine. The tray icon and popup always show usage for whichever account is currently active.
+
+### One-time setup
+
+1. Log in to Claude Code normally as account 1.
+2. Right-click the tray icon → **Accounts** → **Save current as slot** (or, in the popup, open the **Accounts** section → **Save current as slot**).
+3. In Claude Code, run `/logout`, then `/login` again as account 2.
+4. **Save current as slot** again - account 2 is now stored as its own slot.
+
+After that, switching between the saved accounts is instant and works entirely offline.
+
+### Switching
+
+- Right-click the tray icon → **Accounts** → click an account's name, or use the **Switch** button next to it in the popup's Accounts section.
+- The active account is marked with a "●" in the tray menu and labeled "active" in the popup.
+- **Claude Code must be closed first.** If `claude.exe` is running, the switch is refused with a "Claude Code is running. Close it first." notification, so a switch never touches files Claude Code has open.
+
+### What does and doesn't change
+
+- A switch only swaps the account **identity** - the OAuth token in `.credentials.json` and the `oauthAccount`/`userID` fields in `.claude.json`.
+- **Projects, conversation history, and instructions (CLAUDE.md, settings, MCP config, etc.) are shared across accounts and untouched by a switch** - Claude Code keeps reading from the same `~/.claude` config directory, just authenticated as a different account afterwards.
+- The tray icon and popup refresh immediately to show the newly active account's usage.
+
+### Storage & safety
+
+- Saved slots and pre-switch backups live under `%LOCALAPPDATA%\ClaudeAccountSwitcher\` (`slots\` and `backups\`), each file DPAPI-encrypted (`CryptProtectData`) to your Windows user account - unreadable by other users or if copied to another machine.
+- A switch re-snapshots the outgoing account first (so a token Claude Code silently refreshed is not lost), creates an encrypted backup, writes the new credentials atomically, then verifies the result - any failure rolls back automatically to the pre-switch state. The 10 most recent backups are kept.
+- This is the only feature in Usage Monitor for Claude that writes to disk - everything else described under Security & Transparency above remains read-only. All writes made by the switcher stay local to your machine and are encrypted the same way as slots.
+- If a saved account's session has fully expired, switching to it is refused with a message asking you to log in to it once more in Claude Code and re-save the slot.
+
+### Manual verification checklist
+
+This flow needs two real Claude accounts and a live GUI, so it isn't covered by the automated test suite. Run through it once yourself after building:
+
+- [ ] Logged in as account 1, run the exe - tray icon appears, popup shows account 1's info and usage.
+- [ ] Tray or popup → **Save current as slot**.
+- [ ] In Claude Code: `/logout`, `/login` as account 2. **Save current as slot** again.
+- [ ] Close all Claude Code windows, then use the tray/popup to **Switch** to account 1.
+- [ ] Open Claude Code - confirm it is account 1, and a previously-open project's history/instructions are intact.
+- [ ] Confirm the tray/popup usage gauge now reflects account 1.
+- [ ] With Claude Code open, attempt a switch - confirm it is refused with the "Close Claude Code first" notification.
+
+---
+
 ## Building from Source
 
 <details>
