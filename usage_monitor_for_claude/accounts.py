@@ -4,12 +4,15 @@ Task 5 (appended to this module)."""
 from __future__ import annotations
 
 import json
+import logging
 import os
 from dataclasses import dataclass, asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import api, crypto, guard
+
+log = logging.getLogger(__name__)
 
 
 class NotLoggedInError(RuntimeError):
@@ -215,9 +218,14 @@ def refresh_active_credentials() -> bool:
     new, changed = _mint_from_refresh(oauth)
     if not changed:
         return False
-    creds["claudeAiOauth"] = new
-    guard.atomic_write_bytes(
-        credentials_path(), json.dumps(creds, ensure_ascii=False).encode("utf-8"))
+    try:
+        creds["claudeAiOauth"] = new
+        guard.atomic_write_bytes(
+            credentials_path(), json.dumps(creds, ensure_ascii=False).encode("utf-8"))
+    except Exception:
+        log.warning("refresh_active_credentials: minted a token but failed to "
+                    "write it back", exc_info=True)
+        return False
     _persist_refreshed_slot(new)
     return True
 
@@ -235,7 +243,10 @@ def _persist_refreshed_slot(oauth: dict) -> None:
         slot = get_slot(uuid)
         save_slot(replace(slot, credentials=oauth))
     except Exception:
-        pass  # a failed refresh-persist must never break the caller
+        # A failed refresh-persist must never break the caller. The freshest
+        # token is still in .credentials.json and gets re-captured on the next
+        # switch-away, so the slot self-corrects; log for diagnosis.
+        log.warning("could not persist refreshed token to slot %s", uuid, exc_info=True)
 
 
 def switch_to(slot_id: str) -> Slot:
@@ -307,7 +318,10 @@ def switch_to(slot_id: str) -> Slot:
         try:
             save_slot(replace(target, credentials=oauth_to_write))
         except Exception:
-            pass
+            # The freshened token is already in .credentials.json; a failed
+            # slot write self-corrects on the next switch-away. Log, don't fail.
+            log.warning("switch: could not persist refreshed token to slot %s",
+                        target.id, exc_info=True)
 
     guard.prune_backups(backups_dir())
     return target

@@ -5,8 +5,11 @@ API Client
 Reads Claude Code OAuth credentials and communicates with the
 Anthropic API.  This is the only module that handles credentials.
 
-Network communication exclusively with ``api.anthropic.com``.
-Credentials used only in HTTP Authorization headers.
+Network communication is limited to Anthropic hosts: usage/profile on
+``api.anthropic.com`` (bearer access token), and the OAuth token refresh on
+``platform.claude.com`` (refresh token -> fresh access token).  Credentials
+are used only in HTTP Authorization headers / the OAuth grant body, never
+logged.
 """
 from __future__ import annotations
 
@@ -154,7 +157,9 @@ def refresh_access_token(refresh_token: str) -> dict[str, Any]:
             if retry is not None:
                 extra['retry_after'] = retry
             return {**extra, 'error': T['http_error'].format(code=429), 'rate_limited': True}
-        if code == 401:
+        if code in (400, 401):
+            # 401, or 400 invalid_grant (RFC 6749 §5.2): the refresh token is
+            # expired/revoked -> the account needs a fresh login.
             return {**extra, 'error': T['auth_expired'], 'auth_error': True}
         return {**extra, 'error': T['http_error'].format(code=code or '?')}
     except Exception:

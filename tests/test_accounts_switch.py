@@ -1,12 +1,17 @@
 import json
+import time
 from pathlib import Path
 import pytest
 from usage_monitor_for_claude import accounts, guard
 
 def _write_account(tmp_path, uuid, token, user, email):
     cfg = tmp_path / ".claude"; cfg.mkdir(exist_ok=True)
+    # Future expiresAt so the access token is fresh -> switch stays offline
+    # (no OAuth refresh call). These tests exercise the swap/rollback logic,
+    # not token refreshing.
     (cfg / ".credentials.json").write_text(json.dumps({
-        "claudeAiOauth": {"accessToken": token, "refreshToken": "rt-" + uuid}}))
+        "claudeAiOauth": {"accessToken": token, "refreshToken": "rt-" + uuid,
+                          "expiresAt": time.time() * 1000 + 3600_000}}))
     (tmp_path / ".claude.json").write_text(json.dumps({
         "userID": user,
         "oauthAccount": {"accountUuid": uuid, "emailAddress": email,
