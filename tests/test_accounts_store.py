@@ -53,3 +53,34 @@ def test_save_dedupes_by_uuid(tmp_path, monkeypatch):
     accounts.save_slot(accounts.snapshot_current())
     accounts.save_slot(accounts.snapshot_current())   # same uuid again
     assert len(accounts.list_slots()) == 1
+
+def test_snapshot_malformed_oauthaccount_raises_notloggedin(tmp_path, monkeypatch):
+    cfg = tmp_path / ".claude"; cfg.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("CLAUDE_SWITCHER_DATA_DIR", str(tmp_path / "data"))
+    (cfg / ".credentials.json").write_text(json.dumps({
+        "claudeAiOauth": {"accessToken": "tokA", "refreshToken": "rtA",
+                          "subscriptionType": "max"}}))
+    (tmp_path / ".claude.json").write_text(json.dumps({
+        "oauthAccount": None, "userID": "u"}))
+    with pytest.raises(accounts.NotLoggedInError):
+        accounts.snapshot_current()
+
+def test_active_uuid_none_when_oauthaccount_malformed(tmp_path, monkeypatch):
+    cfg = tmp_path / ".claude"; cfg.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("CLAUDE_SWITCHER_DATA_DIR", str(tmp_path / "data"))
+    (tmp_path / ".claude.json").write_text(json.dumps({"oauthAccount": None}))
+    assert accounts.active_account_uuid() is None
+
+def test_snapshot_and_active_uuid_degrade_when_claude_json_is_list(tmp_path, monkeypatch):
+    cfg = tmp_path / ".claude"; cfg.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+    monkeypatch.setenv("CLAUDE_SWITCHER_DATA_DIR", str(tmp_path / "data"))
+    (cfg / ".credentials.json").write_text(json.dumps({
+        "claudeAiOauth": {"accessToken": "tokA", "refreshToken": "rtA",
+                          "subscriptionType": "max"}}))
+    (tmp_path / ".claude.json").write_text(json.dumps([]))
+    with pytest.raises(accounts.NotLoggedInError):
+        accounts.snapshot_current()
+    assert accounts.active_account_uuid() is None

@@ -77,7 +77,8 @@ def snapshot_current() -> Slot:
         cj = _read_json(claude_json_path())
         acct = cj["oauthAccount"]
         uuid = acct["accountUuid"]
-    except (FileNotFoundError, KeyError, json.JSONDecodeError) as exc:
+    except (FileNotFoundError, KeyError, TypeError,
+            AttributeError, json.JSONDecodeError) as exc:
         raise NotLoggedInError(str(exc)) from exc
     return Slot(
         id=uuid,
@@ -116,7 +117,7 @@ def get_slot(slot_id: str) -> Slot:
 def active_account_uuid() -> str | None:
     try:
         return _read_json(claude_json_path()).get("oauthAccount", {}).get("accountUuid")
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (FileNotFoundError, json.JSONDecodeError, TypeError, AttributeError):
         return None
 
 
