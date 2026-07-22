@@ -3,8 +3,15 @@ encrypted backup + rollback. Windows only."""
 from __future__ import annotations
 
 import ctypes
+import os
+import time
 from ctypes import wintypes
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
 from typing import Iterable
+
+from . import crypto
 
 
 class ClaudeRunningError(RuntimeError):
@@ -74,3 +81,49 @@ def is_claude_running(names: Iterable[str] | None = None) -> bool:
 def ensure_claude_not_running() -> None:
     if is_claude_running():
         raise ClaudeRunningError("Claude Code is running. Close it before switching accounts.")
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Write `data` to `path` atomically via a temp file + os.replace."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)  # atomic on the same NTFS volume
+
+
+@dataclass
+class Backup:
+    dir: Path
+    files: dict[str, Path] = field(default_factory=dict)  # original path -> .enc file
+
+    def restore(self) -> None:
+        for original, enc in self.files.items():
+            data = crypto.unprotect(enc.read_bytes())
+            atomic_write_bytes(Path(original), data)
+
+
+def create_backup(paths: list[Path], backups_root: Path) -> Backup:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-") + f"{time.perf_counter_ns():x}"
+    bdir = Path(backups_root) / stamp
+    bdir.mkdir(parents=True, exist_ok=True)
+    files: dict[str, Path] = {}
+    for p in paths:
+        p = Path(p)
+        if p.exists():
+            enc = bdir / (p.name + ".enc")
+            enc.write_bytes(crypto.protect(p.read_bytes()))
+            files[str(p)] = enc
+    return Backup(bdir, files)
+
+
+def prune_backups(backups_root: Path, keep: int = 10) -> None:
+    root = Path(backups_root)
+    if not root.exists():
+        return
+    dirs = sorted((d for d in root.iterdir() if d.is_dir()),
+                  key=lambda d: d.name, reverse=True)
+    for old in dirs[keep:]:
+        for f in old.iterdir():
+            f.unlink()
+        old.rmdir()
