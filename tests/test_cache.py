@@ -10,8 +10,21 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from usage_monitor_for_claude.cache import CacheSnapshot, UpdateResult, UsageCache
 from usage_monitor_for_claude.claude_cli import RefreshResult
+
+
+@pytest.fixture(autouse=True)
+def _isolate_config_dir_for_cache_tests(tmp_path, monkeypatch):
+    """These tests reach ``accounts.refresh_active_credentials`` (via the cache
+    401 self-heal) but never construct the tray App, so there is no tooltip
+    concern with forcing ``CLAUDE_CONFIG_DIR``. Point it at a nonexistent temp
+    dir so the refresh path reads no real ``~/.claude`` credentials - it finds
+    no file, returns False, and falls through to the mocked CLI-refresh path
+    these tests actually target."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / ".claude"))
 
 _SUCCESS_DATA = {'five_hour': {'utilization': 42.0}}
 _ERROR_DATA = {'error': 'server down'}
