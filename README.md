@@ -1,295 +1,95 @@
-# Usage Monitor for Claude
+# Claude Account Switcher
 
-[![Feature Ideas](https://img.shields.io/badge/Feature_Ideas-Vote_%26_Discuss-blue?style=for-the-badge&logo=github)](https://github.com/jens-duttke/usage-monitor-for-claude/discussions/categories/ideas)
-[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4?style=for-the-badge&logo=github)](https://github.com/sponsors/jens-duttke)
+> 🍴 **Fork of [jens-duttke/usage-monitor-for-claude](https://github.com/jens-duttke/usage-monitor-for-claude) by Jens Duttke (MIT).** Forked at upstream `a3503e9` (v1.20.0 + 1, 2026-07-18). All upstream history and authorship is preserved below that commit.
 
-**Monitor your Claude rate limits in real time - right from your Windows system tray.**
+> One-click switching between Claude accounts on a **shared Windows login**, built into the upstream tray usage monitor, with DPAPI-encrypted account slots, a Claude-is-running guard, atomic writes and automatic rollback.
 
-A native Windows tray app that shows your Claude usage at a glance - lightweight, portable, and fully auditable. Rate limits are shared across claude.ai, Claude Code, Claude Code Cowork, and IDE extensions for VS Code and JetBrains - always know how much of your session and weekly limits (Sonnet, Opus, Fable, Cowork, and any future quota types) you have left.
+![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python&logoColor=white)
+![pystray](https://img.shields.io/badge/tray-pystray-informational)
+![pywebview](https://img.shields.io/badge/popup-pywebview%20%2F%20WebView2-informational)
+![DPAPI](https://img.shields.io/badge/crypto-Windows%20DPAPI%20(ctypes)-0078d6?logo=windows)
+![Tests](https://img.shields.io/badge/tests-1085%20passing-brightgreen)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Built with Claude Code](https://img.shields.io/badge/Built%20with-Claude%20Code-d97757?logo=anthropic)
 
-![Detail popup showing account info and usage bars](screenshot.png)
+## Overview
 
-> [!TIP]
-> **Companion tool: [Agent Monitor for Claude](https://github.com/jens-duttke/agent-monitor-for-claude)**
->
-> Usage Monitor for Claude tells you *how much* of your rate limits you have left. Its companion tool, [**Agent Monitor for Claude**](https://github.com/jens-duttke/agent-monitor-for-claude), tells you *what your agents are actually doing* - a live overview of every running Claude Code agent across all your projects: which ones are working, waiting for your input, blocked, finished, or errored, refreshed every few seconds. Agents are grouped by project with the ones that need attention floated to the top, each with its estimated cost, token breakdown, model, and host - and one click brings any agent's window to the foreground. If you run more than one agent at a time, it turns "which window was that again?" into a glance at the tray.
->
-> You can even [launch it with a double-click on the tray icon](docs/event-commands.md#launch-agent-monitor-for-claude-on-double-click).
+Two people shared one Windows machine *and one Windows login*, each with their own Claude subscription. Whoever sat down used whoever was logged in, so one person's limits were drained, and switching meant `/logout` plus a browser `/login` every time. They also wanted to keep working in the **same projects** with the same `CLAUDE.md` instructions, so separate config directories were out.
 
-## Features
+Upstream *Usage Monitor for Claude* already knew which account was active and showed its live usage from the tray. This fork adds the missing piece: **save each account once, then switch with one click**, offline, without touching projects, history, instructions or MCP config.
 
-- **Portable** - single EXE (~12.5 MB), no installation, no Electron, no runtime required. Download, place anywhere, run. To uninstall, delete the file
-- **Zero configuration** - authenticates through your existing Claude Code login, no API key or manual token entry needed
-- **Live tray icon** with two [configurable](docs/configuration.md#tray-icon-bars) progress bars (session + weekly by default), [configurable tooltip](docs/configuration.md#tooltip-fields), percentage display, and theme-aware colors for light and dark taskbars
-- **Detail popup** (left-click) showing account info, dynamically detected usage bars for all active quota types (Session, Weekly, Sonnet, Opus, Fable, Cowork, and any new quotas Anthropic adds) with [configurable field selection](docs/configuration.md#popup-fields), extra usage, reset countdowns, and a stale-data indicator when values may be outdated; pin it open and move it while pinned to keep usage details visible during long sessions, and [configure a compact pinned view](docs/configuration.md#compact-pinned-view) that hides the sections and bars you do not need. Reset times follow your Windows 24-hour or 12-hour clock format automatically
-- **Claude Code versions** - the popup shows which version is installed in each environment (native CLI, VS Code, Cursor, Windsurf), making it easy to spot when your IDE extension is ahead of or behind the CLI. Run Claude Code somewhere the app cannot see it, such as WSL? Add it with the [`cli_command`](docs/configuration.md#claude-cli-command) setting and its version is listed alongside the rest
-- **Smart alerts** - configurable threshold notifications per quota type, with time-aware mode that only alerts when usage outpaces elapsed time. Reset notifications when a nearly exhausted quota refills
-- **[Event commands](docs/event-commands.md)** - run a custom shell command when a quota resets, a usage threshold is crossed, the app starts up, or you double-click the tray icon. Send push notifications to your phone, resume an AI agent, start a fresh 5-hour session automatically, play an alert sound, launch a companion tool like [Agent Monitor for Claude](https://github.com/jens-duttke/agent-monitor-for-claude) on double-click, or trigger any custom workflow
-- **Time marker** on each bar showing elapsed time in the current period - in the detail popup and on the tray icon bars - so you can instantly see whether your usage is ahead of or behind the clock; bars that outpace the clock turn red, in the popup and tray alike
-- **Automatic token refresh** - when the OAuth session expires, runs `claude update` in the background to renew the token without user intervention. If a CLI update is installed, shows a notification (which you can turn off via the `notify_claude_update` setting)
-- **Adaptive polling** - speeds up during active usage, pauses when the computer is idle or locked, aligns to imminent quota resets, and backs off on rate-limit errors. Switching your Claude account refreshes the tray immediately, so it never lingers on the previous account's usage
-- **Multi-account** - monitor several Claude accounts side by side: launch one instance per account with `--config-dir="<path>"` pointing at each account's Claude config directory. Each tray icon shows its account's usage, with a `[dir-name]` tooltip prefix, per-instance settings, and its own autostart entry
-- **13 languages** (English, German, French, Spanish, Portuguese, Italian, Japanese, Korean, Hindi, Indonesian, Chinese Simplified, Chinese Traditional, Ukrainian) - auto-detected from your Windows display language, with optional manual override via the `language` setting
-- **[Customizable](docs/configuration.md)** - optionally override polling intervals, colors, alert thresholds, and more via a JSON settings file
+## What this fork adds
 
----
+| Area | Change |
+|------|--------|
+| `crypto.py` (new) | DPAPI `CryptProtectData` / `CryptUnprotectData` via `ctypes`, current-user scope. No new pip dependencies. |
+| `guard.py` (new) | Refuses to switch while `claude.exe` runs (Toolhelp32 process snapshot); atomic temp-file + `os.replace` writes; encrypted pre-switch **backup / all-or-nothing restore**. |
+| `accounts.py` (new) | Encrypted slot store under `%LOCALAPPDATA%\ClaudeAccountSwitcher\`, snapshot of the current account, active-slot detection, and a **guarded switch**: re-snapshot the outgoing account → back up → write `.credentials.json` wholesale + surgically swap only `oauthAccount`/`userID` in `.claude.json` → verify → roll back on any failure. Keeps the 10 newest backups. |
+| OAuth refresh on switch | Access tokens are ephemeral, so a slot saved with an empty or expired one produced a dead switch. The switch now **mints a fresh access token from the stored refresh token** and persists it. |
+| `switch_ui.py` + `app.py` | Tray **Accounts** submenu (● marks the active one, Switch / Save current as slot), with exception guards on the pystray message-pump thread, since an uncaught raise there kills the tray. |
+| `popup_view.py` + popup HTML/CSS/JS | Accounts section in the popup with Switch / Save buttons and surfaced error messages. |
+| `webview_support.py` | **Headless-popup mode for Windows Server**: detects a missing WebView2 runtime, keeps the tray fully usable, shows "Popup unavailable", and offers an *Install WebView2 Runtime…* menu item (fixed-version runtime folder also supported). |
+| Tests | 9 new test modules (66 tests), plus a `conftest.py` that isolates the suite from the real `~/.claude` credentials and the network. |
+| Docs | Design spec and 8-task TDD implementation plan in `docs/superpowers/`, and the user guide ([docs/USER_GUIDE.md](docs/USER_GUIDE.md)) with switcher setup, safety model, a manual two-account checklist and Windows Server notes. |
 
-## Security & Transparency
+Everything else (usage polling, tray icon rendering, popup, 13 locales, settings, event commands) is upstream's work. See the [upstream README](https://github.com/jens-duttke/usage-monitor-for-claude#readme) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
-This tool handles your Claude Code OAuth token, so you should be able to verify it is safe. The codebase is deliberately structured for easy auditing:
+## Architecture
 
-- **Single network destination** - communicates exclusively with `api.anthropic.com`, no other hosts
-- **Credentials stay local** - the OAuth token is used only in HTTP Authorization headers, never logged, stored elsewhere, or transmitted to third parties
-- **Read-only by default** - the core usage monitor never writes files to disk; the optional Account Switcher (see below) is the sole exception, writing only its own encrypted slot/backup files
-- **No dynamic code execution** - no `eval()`, `exec()`, `compile()`, or dynamic imports
-- **No obfuscation** - no encoded strings, no hidden URLs, no minified logic
-- **Modular architecture** - small, focused modules with security-critical code (credentials, API calls) isolated in a single file ([`api.py`](usage_monitor_for_claude/api.py))
-- **Minimal runtime dependencies** - only four well-known packages: [requests](https://pypi.org/project/requests/), [Pillow](https://pypi.org/project/pillow/), [pystray](https://pypi.org/project/pystray/), [pywebview](https://pypi.org/project/pywebview/)
+```
+ tray menu / popup ──► switch_ui.py ──► accounts.switch_to(slot)
+                                            │
+            ┌───────────── guard.py ────────┼───────────────────────────┐
+            │ claude.exe running? → refuse  │ backup (DPAPI) → atomic write │
+            └───────────────────────────────┼───────────────────────────┘
+                                            ▼
+      ~/.claude/.credentials.json  (replaced wholesale, fresh access token minted)
+      ~/.claude.json               (only oauthAccount + userID swapped)
+                                            │ verify ─ fail → restore all backups
+                                            ▼
+                    upstream cache/api ─► tray icon + popup show the new account's usage
+```
 
----
+## Getting Started
 
-## Requirements
+```powershell
+git clone https://github.com/Ark310/claude-account-switcher.git
+cd claude-account-switcher
+python -m venv .venv; .\.venv\Scripts\activate
+pip install -r requirements.txt pytest
+python -m usage_monitor_for_claude          # run from source
+python -m pytest                             # 1085 tests
+python build.py                              # PyInstaller → dist\UsageMonitorForClaude.exe
+```
 
-- **Windows 10 or Windows 11** (64-bit)
-- **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** installed and logged in (CLI, VS Code extension, or JetBrains plugin - any variant works). The app reads the OAuth token that Claude Code stores locally (`~/.claude/.credentials.json`). If you have `CLAUDE_CONFIG_DIR` set, the app uses that directory instead, and the `--config-dir="<path>"` command-line parameter overrides both - useful to run one instance per Claude account (log each extra account in via Claude Code with `CLAUDE_CONFIG_DIR` pointing to its own directory first).
-
-> [!TIP]
-> If the token expires, the app automatically runs `claude update` to refresh it. If the token is missing entirely, the app shows a notification and a "!" icon - log in to Claude Code and the monitor picks it up automatically.
-
----
-
-## Quick Start
-
-**No Python required.** Download the latest [**UsageMonitorForClaude.exe**](https://github.com/jens-duttke/usage-monitor-for-claude/releases/latest), place it wherever you like, and run it. To remove, disable "Start with Windows" in the context menu first (if enabled), then delete the file.
-
----
-
-## How to Use
-
-| Action | What happens |
-|---|---|
-| **Hover** over the tray icon | Tooltip shows 5h and 7d usage percentages with reset times |
-| **Left-click** the tray icon | Opens the detail popup with account info and all usage bars |
-| **Double-click** the tray icon | Runs the [`on_double_click_command`](docs/event-commands.md) if configured (e.g. launch [Agent Monitor for Claude](https://github.com/jens-duttke/agent-monitor-for-claude)); otherwise does nothing |
-| **Right-click** the tray icon | Context menu: open popup, autostart toggle, test event commands, restart, GitHub link, or quit |
-| **Escape** or click outside | Closes the detail popup |
-
-### Tray icon not visible?
-
-Windows may hide new tray icons by default. To keep the icon always visible:
-
-1. Right-click the **taskbar** → **Taskbar settings**
-2. Expand **Other system tray icons** (Win 11) or **Select which icons appear on the taskbar** (Win 10)
-3. Toggle **UsageMonitorForClaude** to **On**
-
-### Reading the progress bars
-
-Each bar in the detail popup has up to four visual elements:
-
-1. **Blue fill** - how much of the limit you have used
-2. **Time dividers** - subtle gaps splitting the session bar into equal hour sections and marking local midnights on the weekly bars, visually grouping usage into hour and day segments
-3. **White vertical line** - how much *time* has passed in the current period. The fill turns **red** when it passes this marker, warning that you may hit the limit before the period resets.
-4. **Reset text** - when the limit resets, shown as a countdown with clock time
-
----
+One-time account setup: log in to Claude Code as account 1, open **Accounts → Save current as slot**, then `/logout` and `/login` as account 2 and save again. After that, close Claude Code and switch from the tray or popup.
 
 ## Configuration
 
-All settings work out of the box - no configuration file is needed. To customize behavior, create a file called `usage-monitor-settings.json` with only the keys you want to change:
+Upstream settings are unchanged (`usage-monitor-settings.json`, see [docs/configuration.md](docs/configuration.md)). The switcher needs no configuration: slots and backups live in `%LOCALAPPDATA%\ClaudeAccountSwitcher\{slots,backups}`, DPAPI-encrypted to the Windows user. Set `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` to use a fixed-version WebView2 runtime on servers.
 
-```json
-{
-  "poll_interval": 180,
-  "bar_fg": "#00cc66",
-  "bar_fg_warn": "#ff6600"
-}
-```
+> **Security model:** DPAPI protects slots from *other* Windows users, malware and disk or backup theft. It does **not** separate two people who share the *same* Windows login, because they can decrypt each other's slots by design. This is a convenience tool for people who already trust each other with the machine.
 
-The app searches for this file in these locations (first match wins):
+## Project Journey
 
-1. **`$CLAUDE_CONFIG_DIR/usage-monitor-settings.json`** (when a custom config directory is set via `--config-dir` or `CLAUDE_CONFIG_DIR`) - so each instance can have its own settings
-2. **Next to the EXE** (or project root when running from source)
-3. **`~/.claude/usage-monitor-settings.json`**
+- **2026-07-21**: the problem statement (a shared login, drained limits, repeated logout/login). The first question was how the tray monitor the user was already running was built, so the fork could mirror that architecture.
+- **2026-07-22 09:56–10:19**: design spec, then an 8-task implementation plan, then upstream vendored at its latest commit (`a3503e9`) with its `.claude/` dev config removed.
+- **10:23–14:52**: subagent-driven TDD, one module per task (crypto → process guard → atomic write/backup → slot store → guarded switch → tray menu → popup → docs), each followed by review-driven `fix:` commits (Toolhelp32 `restype` bug, torn rollback, malformed `.claude.json`, tray-thread crashes, corrupt slots, self-switch).
+- **16:01**: the original upstream exe couldn't open its popup on the user's Windows Server (no WebView2), so the headless-popup mode was added.
+- **19:29–20:00**: a real two-account test turned up an OAuth error after switching. Root cause: a slot saved with an empty access token. The fix mints a fresh token from the refresh token, and the suite was hardened so no test can read real credentials or hit the network.
+- Upstream separately shipped multi-instance support (`--config-dir`, one monitor per account) around the same time. That *monitors* several accounts side by side. This fork *switches* the single shared `~/.claude` between accounts.
 
-The app never creates or modifies this file. See [Configuration](docs/configuration.md) for all available settings (alert thresholds, polling intervals, colors, language, and more).
+## 🤖 Built with AI
 
----
-
-## Account Switcher
-
-Switch between two (or more) Claude accounts on the same Windows login without running `/logout` and `/login` in Claude Code every time - useful if you juggle a personal and a work account, or several work accounts, on one machine. The tray icon and popup always show usage for whichever account is currently active.
-
-### One-time setup
-
-1. Log in to Claude Code normally as account 1.
-2. Right-click the tray icon → **Accounts** → **Save current as slot** (or, in the popup, open the **Accounts** section → **Save current as slot**).
-3. In Claude Code, run `/logout`, then `/login` again as account 2.
-4. **Save current as slot** again - account 2 is now stored as its own slot.
-
-After that, switching between the saved accounts is instant and works entirely offline.
-
-### Switching
-
-- Right-click the tray icon → **Accounts** → click an account's name, or use the **Switch** button next to it in the popup's Accounts section.
-- The active account is marked with a "●" in the tray menu and labeled "active" in the popup.
-- **Claude Code must be closed first.** If `claude.exe` is running, the switch is refused with a "Claude Code is running. Close it first." notification, so a switch never touches files Claude Code has open.
-
-### What does and doesn't change
-
-- A switch only swaps the account **identity** - `.credentials.json` is replaced wholesale with the slot's stored OAuth object, and only the `oauthAccount`/`userID` fields in `.claude.json` are replaced.
-- **Projects, conversation history, and instructions (CLAUDE.md, settings, MCP config, etc.) are shared across accounts and untouched by a switch** - Claude Code keeps reading from the same `~/.claude` config directory, just authenticated as a different account afterwards.
-- The tray icon and popup refresh immediately to show the newly active account's usage.
-
-### Storage & safety
-
-- Saved slots and pre-switch backups live under `%LOCALAPPDATA%\ClaudeAccountSwitcher\` (`slots\` and `backups\`), each file DPAPI-encrypted (`CryptProtectData`, current-user scope) to your Windows user account. This protects your saved tokens from other Windows accounts, malware, and disk/backup theft - but **not** from the person you share this Windows login with: they sign in as the same Windows user and can decrypt the same files. The switcher is a convenience tool for people who already trust each other with the shared machine, not a wall between them.
-- A switch re-snapshots the outgoing account first (so a token Claude Code silently refreshed is not lost), creates an encrypted backup, writes the new credentials atomically, then verifies the result - any failure rolls back automatically to the pre-switch state. The 10 most recent backups are kept.
-- This is the only feature in Usage Monitor for Claude that writes to disk - everything else described under Security & Transparency above remains read-only. All writes made by the switcher stay local to your machine and are encrypted the same way as slots.
-- If a saved account's session has fully expired, switching to it is refused with a message asking you to log in to it once more in Claude Code and re-save the slot.
-
-### Manual verification checklist
-
-This flow needs two real Claude accounts and a live GUI, so it isn't covered by the automated test suite. Run through it once yourself after building:
-
-- [ ] Logged in as account 1, run the exe - tray icon appears, popup shows account 1's info and usage.
-- [ ] Tray or popup → **Save current as slot**.
-- [ ] In Claude Code: `/logout`, `/login` as account 2. **Save current as slot** again.
-- [ ] Close all Claude Code windows, then use the tray/popup to **Switch** to account 1.
-- [ ] Open Claude Code - confirm it is account 1, and a previously-open project's history/instructions are intact.
-- [ ] Confirm the tray/popup usage gauge now reflects account 1.
-- [ ] With Claude Code open, attempt a switch - confirm it is refused with the "Claude Code is running. Close it first." notification.
-
-### Windows Server
-
-The popup renders via Microsoft's WebView2 runtime, which typically isn't installed on Windows Server. The exe still copy-and-runs there: tray icon, usage tooltip, and account switching all work immediately - they're pure win32/pystray and need no web engine. Only the popup window is affected, and it degrades gracefully:
-
-- Left-click / double-click / the "Show popup" menu item show a "Popup unavailable" notification instead of failing silently or crashing the app.
-- Right-click the tray icon for every function (switch accounts, save a slot, restart, quit) - none of it needs the popup.
-- The menu gains an **"Install WebView2 Runtime..."** item (only shown while the popup is unavailable) that opens the official download page.
-- `--verbose` prints a `WebView2` row under **Runtimes** for diagnosis either way.
-
-**One-time enable** (needs an internet connection or an admin doing the install once):
-
-```
-winget install Microsoft.EdgeWebView2Runtime
-```
-
-or grab the Evergreen Bootstrapper from the [official WebView2 page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The popup activates automatically the next time the app starts - no reinstall or reconfiguration needed.
-
-**Fully-offline alternative** (no installs allowed on the server): download Microsoft's **fixed-version** WebView2 runtime from the same page, copy that folder onto the server, and point the app at it with the `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` environment variable (either set as a system environment variable, or via a small wrapper `.cmd` that sets it and then launches the exe):
-
-```bat
-set WEBVIEW2_BROWSER_EXECUTABLE_FOLDER=C:\WebView2Runtime\138.0.3351.65
-UsageMonitorForClaude.exe
-```
-
-The app treats WebView2 as available whenever that folder exists, regardless of what's in the registry, and the popup uses the runtime from that folder. The fixed-version folder is version-pinned and roughly 250 MB, so it needs to be refreshed manually when you want a newer WebView2 build.
-
----
-
-## Building from Source
-
-<details>
-<summary>For developers who want to build the EXE themselves</summary>
-
-### Prerequisites
-
-- Python 3.10+
-- pip
-
-### Setup
-
-```bash
-git clone https://github.com/jens-duttke/usage-monitor-for-claude.git
-cd usage-monitor-for-claude
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### Run
-
-```bash
-python -m usage_monitor_for_claude
-```
-
-### Build EXE
-
-```bash
-python build.py
-```
-
-Produces `dist/UsageMonitorForClaude.exe` (~12.5 MB), a single-file executable that bundles Python and all dependencies.
-
-### Popup UI Development
-
-The popup UI lives in [`usage_monitor_for_claude/popup/`](usage_monitor_for_claude/popup/) as separate HTML, CSS, and JS files. To preview and iterate on the UI without running the full app:
-
-```bash
-start http://localhost:8080/usage_monitor_for_claude/popup/dev.html && python -m http.server 8080
-```
-
-This starts a local server and opens the dev preview in your default browser. Use the buttons to switch between data presets (full, minimal, error, loading) and the language dropdown to preview every locale (so you can spot strings that overflow the popup width). Test CSS/JS changes with instant feedback.
-
-### Create a Release
-
-1. Update dependencies: `pip install --upgrade -r requirements.txt`
-2. Update `__version__` in [`usage_monitor_for_claude/__init__.py`](usage_monitor_for_claude/__init__.py) and the version in [`version_info.py`](version_info.py) (`filevers`, `prodvers`, `FileVersion`, `ProductVersion`)
-3. Update `_FALLBACK_USER_AGENT` in [`usage_monitor_for_claude/api.py`](usage_monitor_for_claude/api.py) to the current Claude Code version
-4. In [`CHANGELOG.md`](CHANGELOG.md), rename `## [Unreleased]` to `## [1.x.x] - YYYY-MM-DD` and add a fresh empty `## [Unreleased]` section above it
-5. Run the test suite: `python -m unittest discover -s tests`
-6. Smoke test: `python -m usage_monitor_for_claude` - verify tray icon, popup, and settings
-7. Build the EXE with `python build.py`
-8. Smoke test: `dist\UsageMonitorForClaude.exe` - verify tray icon, popup, and settings
-9. Stage the changes from steps 2 to 4
-10. Commit, tag, push, and publish:
-
-   ```bash
-   git commit -m "Release v1.x.x"
-   git tag v1.x.x
-   git push origin main v1.x.x
-   gh release create v1.x.x dist/UsageMonitorForClaude.exe --title "v1.x.x" --notes "<release notes from CHANGELOG.md, followed by a [README for this version](https://github.com/jens-duttke/usage-monitor-for-claude/blob/v1.x.x/README.md) link>"
-   ```
-
-</details>
-
----
-
-## Contributing
-
-Contributions are welcome - whether it's bug reports, feature ideas, or pull requests. [Open an issue](https://github.com/jens-duttke/usage-monitor-for-claude/issues) to report bugs or ask questions. For feature ideas, browse and vote on existing proposals or submit your own in [Ideas](https://github.com/jens-duttke/usage-monitor-for-claude/discussions/categories/ideas).
-
-<details>
-<summary>For developers who want to contribute to the project</summary>
-
-This project is developed with [Claude Code](https://docs.anthropic.com/en/docs/claude-code). The [`.claude/CLAUDE.md`](.claude/CLAUDE.md) file contains all project conventions, coding standards, and architectural guidelines - Claude Code applies these automatically during development.
-
-### Workflow
-
-1. Read `.claude/CLAUDE.md` to understand the project conventions
-2. Implement your changes with Claude Code - it will follow the guidelines automatically
-3. Before committing, run the `/review` slash command to perform a systematic quality review of all staged changes (code, tests, documentation)
-4. Stage remaining fixes if any, then run `/commit-message` to generate a properly formatted commit message
-
-### Adding features
-
-New features should follow the existing architecture. Key points from the guidelines:
-
-- Security-critical code (credentials, API calls) stays isolated in [`api.py`](usage_monitor_for_claude/api.py)
-- All user-facing changes need updates in [`CHANGELOG.md`](CHANGELOG.md), [`README.md`](README.md), and [`docs/configuration.md`](docs/configuration.md) where applicable
-- Tests are required - run `python -m unittest discover -s tests` before committing
-- The app is read-only and must never write files to disk
-
-</details>
-
----
+- Built with **Claude Code** (Opus, 1M context) in **1 session** (2026-07-21 → 07-22, about 12 substantive prompts), using the superpowers workflow: brainstorm → spec → plan → subagent-driven TDD → whole-branch review.
+- **23** fork commits on top of upstream (22 from the original repo plus the replayed `.claude/` removal). All carry a `Co-Authored-By: Claude` trailer (10 had one in the original history).
+- About **750 lines** of new application code in 6 modules; **+3,635 / −817** lines across 43 files versus the fork point, including docs.
+- Tests: **1085 passed** (upstream suite + 66 new) on this tree with Python 3.14.
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE). Upstream copyright © 2026 Jens Duttke is retained; the account-switching layer is © 2026 Abdul Raqeeb Khatri under the same licence. See also [NOTICE.md](NOTICE.md).
 
----
+## Author
 
-## Disclaimer
-
-This is an independent, community-built project. It is **not** created, endorsed, or officially supported by [Anthropic](https://www.anthropic.com/). "Claude" and "Anthropic" are trademarks of Anthropic, PBC. Use of these names is solely for descriptive purposes to indicate compatibility.
+**Abdul Raqeeb Khatri** ([@Ark310](https://github.com/Ark310)), fork author. Original app by **[Jens Duttke](https://github.com/jens-duttke)**.
