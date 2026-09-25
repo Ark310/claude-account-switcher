@@ -12,11 +12,29 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Built with Claude Code](https://img.shields.io/badge/Built%20with-Claude%20Code-d97757?logo=anthropic)
 
+<!-- showcase:banner:start -->
+> 🧭 Part of **Abdul Raqeeb Khatri's portfolio**: [📂 Hub](https://github.com/Ark310/portfolio) · [🌐 Site](https://ark310.github.io) · [💼 Experience](https://github.com/Ark310/experience)
+<!-- showcase:banner:end -->
+
 ## Overview
 
 Two people shared one Windows machine *and one Windows login*, each with their own Claude subscription. Whoever sat down used whoever was logged in, so one person's limits were drained, and switching meant `/logout` plus a browser `/login` every time. They also wanted to keep working in the **same projects** with the same `CLAUDE.md` instructions, so separate config directories were out.
 
 Upstream *Usage Monitor for Claude* already knew which account was active and showed its live usage from the tray. This fork adds the missing piece: **save each account once, then switch with one click**, offline, without touching projects, history, instructions or MCP config.
+
+<!-- showcase:why-impact:start -->
+## 💡 Why I Built It
+
+Two people shared one Windows login, each with their own Claude subscription. Whoever sat down drained the other's limits, and switching meant logging out and back in every time.
+
+## 📈 Impact
+
+- Save each account once, then switch from the tray with one click, offline, without touching projects, history or instructions.
+- Credentials are encrypted with Windows DPAPI, and every switch is guarded with backup and rollback.
+- Built in one session with spec → plan → TDD; 66 new tests on top of the upstream suite.
+
+`1 click to switch` · `66 new tests` · `1,085 tests total`
+<!-- showcase:why-impact:end -->
 
 ## What this fork adds
 
@@ -89,6 +107,14 @@ Upstream settings are unchanged (`usage-monitor-settings.json`, see [docs/config
 ## License
 
 MIT, see [LICENSE](LICENSE). Upstream copyright © 2026 Jens Duttke is retained; the account-switching layer is © 2026 Abdul Raqeeb Khatri under the same licence. See also [NOTICE.md](NOTICE.md).
+
+<!-- showcase:footer:start -->
+---
+
+<p align="center"><a href="https://github.com/Ark310/portfolio">← Back to the portfolio hub</a> · <a href="https://ark310.github.io">Interactive site</a> · <a href="https://github.com/Ark310/experience">Experience</a></p>
+
+**Related projects:** [Knowledge Base Assistant](https://github.com/Ark310/knowledge-base-assistant) · [BLNS: Sanctions Screening RAG](https://github.com/Ark310/blns-sanctions-screening-rag) · [Local LLM Setup](https://github.com/Ark310/local-llm-setup)
+<!-- showcase:footer:end -->
 
 ## Author
 
